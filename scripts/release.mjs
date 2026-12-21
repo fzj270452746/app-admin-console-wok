@@ -68,6 +68,7 @@ async function check(prod = false) {
 
 assert.equal(git('status', '--porcelain'), '', '请先提交或清理工作区改动');
 assert.equal(git('branch', '--show-current'), 'staging', '请从 staging 分支发布');
+if (action === 'stage' || action === 'promote') execFileSync(process.execPath, ['scripts/test-roles.mjs'], { stdio: 'inherit' });
 if (action === 'stage') {
   execFileSync('git', ['push', '-u', 'origin', 'HEAD:staging'], { stdio: 'inherit' });
   deploy(false);

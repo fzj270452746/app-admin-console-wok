@@ -1,5 +1,7 @@
 # 管理 API 参考
 
+> 开发人员使用用户入口。已分配 App 的接口配置权限与管理员相同，具体范围见[权限模型](03-permissions.md)。
+
 后台前端（`public/app.js`）调用的全部接口。**这些接口只存在于 `admin.woart.app` / `user.woart.app` / `*.workers.dev` 上**，App 的自定义域名一律 404。
 
 ## 1. 通用约定
@@ -56,7 +58,7 @@
 | DELETE | `/api/endpoints/:id` | A | 删接口 |
 | POST | `/api/endpoints/:id/preview` | A | 预览 A / B 两套返回（明文 + 密文） |
 | GET | `/api/users` | A | 用户列表（含 `app_count`） |
-| POST | `/api/users` | A | 创建普通用户 |
+| POST | `/api/users` | A | 创建用户，role 支持 admin、developer、user，默认 user |
 | PATCH | `/api/users/:id` | A | 改用户（用户名/密码/状态/备注） |
 | DELETE | `/api/users/:id` | A | 删用户（管理员账号不允许删） |
 | GET | `/api/settings` | A | 系统设置：`log_keep`、日志占用统计、`check_regions`、`appstore_proxy` |

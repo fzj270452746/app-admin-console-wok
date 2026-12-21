@@ -62,7 +62,7 @@ LOG_KEEP = "100"
 WORKER_NAME = "app-server"
 # Cloudflare 账号 ID（用于域名自动绑定，非敏感）
 CF_ACCOUNT_ID = "9a52c7d856566b65c298366118dc1e4e"
-# 三个入口域名：admin 入口只允许管理员登录，user 入口只允许普通用户登录，
+# 三个入口域名：admin 入口只允许管理员登录，user 入口允许开发人员和普通用户登录，
 # tester 入口是接口测试台静态页（任何角色都能打开，不校验登录）
 ADMIN_HOST = "admin.appsmanagers.com"
 USER_HOST = "user.appsmanagers.com"

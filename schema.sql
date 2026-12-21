@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS users (
   username      TEXT NOT NULL UNIQUE,
   password_hash TEXT NOT NULL,                     -- PBKDF2-SHA256(password, salt, 100000) hex
   salt          TEXT NOT NULL,                     -- 16 字节 hex
-  role          TEXT NOT NULL DEFAULT 'user',      -- admin | user
+  role          TEXT NOT NULL DEFAULT 'user',      -- admin | developer | user
   status        TEXT NOT NULL DEFAULT 'active',    -- active | disabled
   remark        TEXT DEFAULT '',
   created_at    TEXT NOT NULL,                     -- ISO8601

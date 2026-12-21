@@ -1,0 +1,86 @@
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import worker from '../src/index.js';
+
+// Exercise the Worker with an isolated SQLite database and D1-shaped results.
+const db = new DatabaseSync(':memory:');
+const DB = {
+  prepare(sql) {
+    const stmt = db.prepare(sql);
+    let args = [];
+    return {
+      bind(...values) { args = values; return this; },
+      first() { return stmt.get(...args) || null; },
+      all() { return { results: stmt.all(...args) }; },
+      run() {
+        if (stmt.columns().length) return this.all();
+        const { changes, lastInsertRowid } = stmt.run(...args);
+        return { meta: { changes, last_row_id: lastInsertRowid } };
+      },
+    };
+  },
+  batch(queries) { return queries.map(query => query.run()); },
+};
+const password = crypto.randomUUID();
+const env = { DB, ADMIN_HOST: 'admin.example.test', USER_HOST: 'user.example.test',
+  TESTER_HOST: 'tester.example.test', INITIAL_ADMIN_PASSWORD: password };
+function client(host) {
+  let cookie = '';
+  return async (path, method = 'GET', body, status = 200) => {
+    const res = await worker.fetch(new Request('https://' + host + '.example.test/api/' + path, {
+      method, headers: { cookie, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    }), env, { waitUntil() {} });
+    if (res.headers.has('set-cookie')) cookie = res.headers.get('set-cookie').split(';')[0];
+    const data = await res.json();
+    assert.equal(res.status, status, [method, path, res.status, data.error].join(' '));
+    return data;
+  };
+}
+
+try {
+  const admin = client('admin'), dev = client('user'), user = client('user');
+  const { user: root } = await admin('auth/login', 'POST', { username: 'appmanager', password });
+  await admin('users/' + root.id, 'PATCH', { role: 'developer' }, 409);
+  await admin('users', 'POST', { username: 'bad', password, role: 'bad' }, 400);
+  const app = async name => (await admin('apps', 'POST', { appid: name, name, domain: name + '.example.test' })).app;
+  const a = await app('assigned'), b = await app('private');
+  const path = 'apps/' + a.id, other = 'apps/' + b.id;
+  for (const username of ['developer', 'user']) {
+    const { user: u } = await admin('users', 'POST', { username, password, role: username === 'user' ? undefined : username });
+    assert.equal(u.role, username);
+    await admin('users/' + u.id + '/apps', 'PUT', { app_ids: [a.id] });
+  }
+  const login = await dev('auth/login', 'POST', { username: 'developer', password });
+  assert.equal(login.tester_url, 'https://tester.example.test/');
+  assert.equal((await dev('auth/me')).tester_url, login.tester_url);
+  await user('auth/login', 'POST', { username: 'user', password });
+  assert.equal((await user('auth/me')).tester_url, undefined);
+  assert.deepEqual((await dev('apps')).apps.map(x => x.id), [a.id]);
+  for (const p of [other, 'users', 'settings', path + '/logs']) await dev(p, 'GET', undefined, 403);
+  await dev(other + '/endpoints', 'POST', { name: 'config' }, 403);
+  await dev(path, 'PATCH', { domain: 'new.example.test' }, 403);
+  await dev(path, 'DELETE', undefined, 403);
+  await dev('endpoints/genkey', 'POST', {});
+  const ep = (await dev(path + '/endpoints', 'POST', { name: 'config', encrypt_enabled: true, encrypt_type: 'aes' })).endpoint;
+  const e = 'endpoints/' + ep.id;
+  assert(ep.encrypt_key);
+  assert.equal((await dev(path)).endpoints[0].encrypt_key, ep.encrypt_key);
+  assert.equal((await user(path)).endpoints[0].encrypt_key, undefined);
+  await dev(e, 'PATCH', { method: 'POST', response: { demo: true } });
+  await dev(e + '/preview', 'POST', {});
+  await user(e, 'PATCH', { response_b: { demo: false } });
+  await user(path, 'PATCH', { ab_enabled: true });
+  await user(e, 'PATCH', { response: {} }, 403);
+  await user(path + '/endpoints', 'POST', { name: 'config2' }, 403);
+  await user(e, 'DELETE', undefined, 403);
+  const uid = 'users/' + login.user.id;
+  await admin(uid + '/apps', 'PUT', { app_ids: [] });
+  await dev(e, 'PATCH', { name: 'changed' }, 403);
+  await admin(uid + '/apps', 'PUT', { app_ids: [a.id] });
+  await dev(e, 'DELETE');
+  await admin(uid, 'PATCH', { role: 'user' });
+  assert.equal((await dev('auth/me')).user, null);
+  console.log('三角色权限测试通过');
+} finally {
+  db.close();
+}

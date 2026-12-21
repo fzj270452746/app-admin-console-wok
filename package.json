@@ -21,6 +21,7 @@
   },
   "scripts": {
     "dev": "wrangler dev",
+    "test": "node scripts/test-roles.mjs",
     "deploy": "node scripts/release.mjs stage",
     "tail": "wrangler tail",
     "db:create": "wrangler d1 create app-server-test-db",

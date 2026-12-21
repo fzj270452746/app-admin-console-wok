@@ -67,6 +67,8 @@ async function api(path, opts = {}) {
   return data;
 }
 
+const roleLabel = role => ({ admin: '管理员', developer: '开发人员', user: '普通用户' })[role] || '普通用户';
+const canConfigure = () => isAdmin() || state.user?.role === 'developer';
 const isAdmin = () => state.user && state.user.role === 'admin';
 
 /** 接口测试台的地址（由 Worker 按 TESTER_HOST 下发） */
@@ -196,6 +198,10 @@ function parseRoute() {
 
 function logoutView() {
   state.user = null;
+  state.testerUrl = "";
+  state.app = null;
+  state.endpoints = [];
+  state.users = [];
   state.apps = [];
   state.appsQuery = '';
   closeModal();
@@ -243,8 +249,8 @@ async function render(logPage = 1) {
           { k: 'settings', icon: '⚙', label: '系统设置', href: '#/settings' },
         ]
       : []),
-    // 接口测试台：独立域名上的静态页，只有管理员后台显示（普通用户后台不出现）
-    ...(isAdmin() && testerUrl() ? [{ k: 'tester', icon: '↗', label: '接口测试', href: testerUrl(), external: true }] : []),
+    // 接口测试台：独立域名上的静态页，管理员和开发人员可见（普通用户后台不出现）
+    ...(canConfigure() && testerUrl() ? [{ k: 'tester', icon: '↗', label: '接口测试', href: testerUrl(), external: true }] : []),
   ];
   const activeKey =
     route.name === 'users' ? 'users' : route.name === 'settings' ? 'settings' : 'apps';
@@ -264,7 +270,7 @@ async function render(logPage = 1) {
       <div class="sb-spacer"></div>
       <div class="sb-user">
         <div class="name">${esc(state.user.username)}
-          <span class="badge ${isAdmin() ? 'info' : 'gray'}">${isAdmin() ? '管理员' : '普通用户'}</span>
+          <span class="badge ${isAdmin() ? 'info' : 'gray'}">${roleLabel(state.user.role)}</span>
         </div>
         <div style="margin-top:8px;display:flex;gap:8px">
           <button class="btn sm ghost" data-act="change-pw">改密码</button>
@@ -347,7 +353,7 @@ function viewLogin() {
   const userSide = state.surface === 'user';
   const other = userSide ? state.hosts.admin_host : state.hosts.user_host;
   const tip = other
-    ? `<p class="sub" style="margin-top:14px;font-size:12px">${userSide ? '管理员请访问' : '普通用户请访问'} <b>${esc(other)}</b></p>`
+    ? `<p class="sub" style="margin-top:14px;font-size:12px">${userSide ? '管理员请访问' : '开发人员和普通用户请访问'} <b>${esc(other)}</b></p>`
     : '';
   return `<div class="login-wrap"><div class="login-card">
     <div class="brand-dot">A</div>
@@ -417,7 +423,7 @@ function appRowsHtml() {
         <div class="acts">
           ${isAdmin() ? `<button class="btn sm" data-act="open-logs" data-id="${a.id}">请求 <span class="badge gray" style="padding:0 6px">${a.log_count}</span></button>` : ''}
           <button class="btn sm pri" data-act="edit-b" data-id="${a.id}" title="不跳页，直接改这个 App 的 B 面返回数据">改 B 面</button>
-          ${isAdmin() ? `<button class="btn sm" data-act="open-app" data-id="${a.id}">详情</button>` : ''}
+          ${canConfigure() ? `<button class="btn sm" data-act="open-app" data-id="${a.id}">详情</button>` : ''}
           ${isAdmin() ? `<button class="btn sm danger" data-act="del-app" data-id="${a.id}">删除</button>` : ''}
         </div>
       </td>
@@ -490,11 +496,11 @@ async function runAppSearch() {
 function viewAppDetail() {
   const a = state.app;
   if (!a) return '<div class="empty">App 不存在</div>';
-  const admin = isAdmin();
+  const configure = canConfigure();
   const prefix = location.origin + '/i/' + a.appid + '/';
   // 接口地址优先展示 App 自己的自定义域名（而不是后台的 入口域名）
-  const customPrefix = admin && a.domain ? 'https://' + a.domain + '/' : '';
-  const domainReady = admin && !!a.domain && a.domain_status === 'bound';
+  const customPrefix = configure && a.domain ? 'https://' + a.domain + '/' : '';
+  const domainReady = configure && !!a.domain && a.domain_status === 'bound';
 
   const rows = state.endpoints
     .map((e) => {
@@ -515,21 +521,21 @@ function viewAppDetail() {
         <td>
           <div class="mono" style="font-weight:600">/${esc(e.name)}</div>
           ${
-            admin
+            configure
               ? `<div class="ep-url mono" data-act="copy" data-copy="${esc(fullUrl)}" title="点击复制：${esc(fullUrl)}">${esc(fullUrl)}</div>`
               : ''
           }
           <div class="muted" style="font-size:11.5px;margin-top:2px">${e.params.length} 个参数${
-            admin && a.domain && !domainReady ? ' · <span class="muted">域名还没绑定，暂用备用链接</span>' : ''
+            configure && a.domain && !domainReady ? ' · <span class="muted">域名还没绑定，暂用备用链接</span>' : ''
           }</div>
           ${
-            admin && a.domain && !domainReady
+            configure && a.domain && !domainReady
               ? `<div class="ep-fallback mono" data-act="copy" data-copy="${esc(fallbackUrl)}" title="点击复制备用链接">备用 ${esc(fallbackUrl)}</div>`
               : ''
           }
         </td>
         <td><span class="badge ${e.method === 'POST' ? 'warn' : 'ok'}">${esc(e.method)}</span></td>
-        ${admin ? `<td>${e.encrypt_enabled ? enc : '<span class="badge gray">明文</span>'}</td>` : ''}
+        ${configure ? `<td>${e.encrypt_enabled ? enc : '<span class="badge gray">明文</span>'}</td>` : ''}
         <td>${abCell}</td>
         <td>${restrictCell}</td>
         <td class="nowrap dim">${fmtTime(e.updated_at)}</td>
@@ -537,12 +543,12 @@ function viewAppDetail() {
           <div class="acts">
             ${
               editable
-                ? `<button class="btn sm" data-act="edit-ep" data-id="${e.id}" title="${admin ? '编辑接口' : '只可编辑 B 面返回数据'}">${admin ? '编辑' : '编辑 B 面'}</button>`
-                : `<span class="badge gray" title="该接口已加密，仅管理员可修改">只读</span>`
+                ? `<button class="btn sm" data-act="edit-ep" data-id="${e.id}" title="${configure ? '编辑接口' : '只可编辑 B 面返回数据'}">${configure ? '编辑' : '编辑 B 面'}</button>`
+                : `<span class="badge gray" title="该接口已加密，管理员或开发人员可修改">只读</span>`
             }
-            ${admin && e.encrypt_enabled ? `<button class="btn sm ghost" data-act="show-key" data-id="${e.id}">密钥</button>` : ''}
-            ${admin ? `<button class="btn sm ghost" data-act="preview-ep" data-id="${e.id}">预览</button>` : ''}
-            ${admin ? `<button class="btn sm danger" data-act="del-ep" data-id="${e.id}">删除</button>` : ''}
+            ${configure && e.encrypt_enabled ? `<button class="btn sm ghost" data-act="show-key" data-id="${e.id}">密钥</button>` : ''}
+            ${configure ? `<button class="btn sm ghost" data-act="preview-ep" data-id="${e.id}">预览</button>` : ''}
+            ${configure ? `<button class="btn sm danger" data-act="del-ep" data-id="${e.id}">删除</button>` : ''}
           </div>
         </td>
       </tr>`;
@@ -554,11 +560,11 @@ function viewAppDetail() {
     <div>
       <div class="sub" style="margin-bottom:4px"><a href="#/apps">← 返回 App 列表</a></div>
       <h2>${esc(a.name)}</h2>
-      <div class="sub">${esc(a.appid)}${admin && a.domain ? ' · ' + esc(a.domain) : ''} · ${a.ab_side} 面</div>
+      <div class="sub">${esc(a.appid)}${configure && a.domain ? ' · ' + esc(a.domain) : ''} · ${a.ab_side} 面</div>
     </div>
     <div class="acts">
-      ${admin ? `<button class="btn" data-act="edit-app" data-id="${a.id}">编辑 App</button>` : ''}
-      ${admin ? `<button class="btn pri" data-act="new-ep">+ 添加接口</button>` : ''}
+      ${isAdmin() ? `<button class="btn" data-act="edit-app" data-id="${a.id}">编辑 App</button>` : ''}
+      ${configure ? `<button class="btn pri" data-act="new-ep">+ 添加接口</button>` : ''}
     </div>
   </div>
 
@@ -567,7 +573,7 @@ function viewAppDetail() {
       <div class="info-item"><div class="k">App 名称</div><div class="v">${esc(a.name)}</div></div>
       <div class="info-item"><div class="k">AppID</div><div class="v mono">${esc(a.appid)}</div></div>
       <div class="info-item"><div class="k">Bundle ID</div><div class="v mono">${esc(a.bundle_id || '—')}</div></div>
-      ${admin ? `<div class="info-item"><div class="k">域名</div><div class="v mono">${esc(a.domain)}</div></div>` : ''}
+      ${configure ? `<div class="info-item"><div class="k">域名</div><div class="v mono">${esc(a.domain)}</div></div>` : ''}
       <div class="info-item"><div class="k">App Store 检测地区</div><div class="v mono">${
         a.check_regions ? esc(String(a.check_regions).toUpperCase()) : '跟随系统设置'
       }</div></div>
@@ -575,13 +581,13 @@ function viewAppDetail() {
         a.status === 'online' ? '<span class="badge ok">在架</span>' : a.status === 'offline' ? '<span class="badge err">已下架</span>' : '<span class="badge gray">未检测</span>'
       }</div></div>
       <div class="info-item"><div class="k">A/B 面</div><div class="v" id="ab-info">${a.ab_side} 面${a.ab_enabled ? '（已开启 B 面）' : '（默认 A 面）'}</div></div>
-      ${admin ? `<div class="info-item"><div class="k">接口调用前缀</div><div class="v mono" style="font-size:12px">${esc(prefix)}<span class="copy-inline" data-act="copy" data-copy="${esc(prefix)}">复制</span></div></div>` : ''}
-      ${admin ? `<div class="info-item"><div class="k">自定义域名调用</div><div class="v mono" style="font-size:12px">https://${esc(a.domain)}/&lt;接口名&gt;</div></div>` : ''}
+      ${configure ? `<div class="info-item"><div class="k">接口调用前缀</div><div class="v mono" style="font-size:12px">${esc(prefix)}<span class="copy-inline" data-act="copy" data-copy="${esc(prefix)}">复制</span></div></div>` : ''}
+      ${configure ? `<div class="info-item"><div class="k">自定义域名调用</div><div class="v mono" style="font-size:12px">https://${esc(a.domain)}/&lt;接口名&gt;</div></div>` : ''}
     </div>
   </div></div>
 
   ${
-    admin
+    isAdmin()
       ? `<div class="card"><div class="card-body">
     <div class="section-title">自定义域名绑定</div>
     <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0 8px">
@@ -612,10 +618,10 @@ function viewAppDetail() {
     ${
       state.endpoints.length
         ? `<div class="table-wrap"><table>
-            <thead><tr><th>接口名</th><th>方法</th>${admin ? '<th>返回值加密</th>' : ''}<th>A/B 面</th><th>访问限制</th><th>更新时间</th><th>操作</th></tr></thead>
+            <thead><tr><th>接口名</th><th>方法</th>${configure ? '<th>返回值加密</th>' : ''}<th>A/B 面</th><th>访问限制</th><th>更新时间</th><th>操作</th></tr></thead>
             <tbody>${rows}</tbody>
           </table></div>`
-        : `<div class="empty"><div class="big">⌗</div>还没有配置接口${admin ? '，点击「添加接口」创建第一个' : ''}</div>`
+        : `<div class="empty"><div class="big">⌗</div>还没有配置接口${configure ? '，点击「添加接口」创建第一个' : ''}</div>`
     }
   </div>`;
 }
@@ -855,9 +861,9 @@ function viewUsers() {
     .map(
       (u) => `<tr>
       <td><div style="font-weight:600">${esc(u.username)}</div>${u.remark ? `<div class="muted" style="font-size:11.5px">${esc(u.remark)}</div>` : ''}</td>
-      <td><span class="badge ${u.role === 'admin' ? 'info' : 'gray'}">${u.role === 'admin' ? '管理员' : '普通用户'}</span></td>
+      <td><span class="badge ${u.role === 'admin' ? 'info' : 'gray'}">${roleLabel(u.role)}</span></td>
       <td>${u.status === 'active' ? '<span class="badge ok">正常</span>' : '<span class="badge err">已禁用</span>'}</td>
-      <td><span class="badge gray">${u.app_count} 个</span></td>
+      <td><span class="badge gray">${u.role === 'admin' ? '全部' : u.app_count + ' 个'}</span></td>
       <td class="nowrap dim">${fmtTime(u.created_at)}</td>
       <td><div class="acts">
         <button class="btn sm" data-act="edit-user" data-id="${u.id}">编辑</button>
@@ -1036,17 +1042,17 @@ function restrictionSectionHtml(ep) {
 
 function openEndpointModal(ep) {
   const isEdit = !!ep;
-  const admin = isAdmin();
+
   const method = ep?.method || 'GET';
 
   /* ── 普通用户：只能编辑 B 面返回数据（A 面只读） ── */
-  if (!admin) {
+  if (!canConfigure()) {
     openModal(
       `${modalTitle('编辑 B 面返回 · /' + (ep?.name || ''))}
       <div class="modal-body">
         <div class="hint" style="margin-bottom:16px">
           你只能修改该接口的 <b>B 面返回数据</b>（App 开启 B 面后下发的内容），保存后立即同步到管理员后台。
-          A 面、请求参数、访问限制与加密设置由管理员维护，这里只读。
+          A 面、请求参数、访问限制与加密设置由管理员或开发人员维护，这里只读。
         </div>
         <div class="section">
           <div class="section-title"><span>B 面返回</span><button class="btn sm ghost" data-act="kv-add" data-target="fm-resp-b">+ 添加字段</button></div>
@@ -1070,7 +1076,7 @@ function openEndpointModal(ep) {
     return;
   }
 
-  /* ── 管理员：完整配置 ── */
+  /* ── 管理员和开发人员：完整配置 ── */
   openModal(
     `
     ${modalTitle(isEdit ? '编辑接口 · /' + ep.name : '添加接口')}
@@ -1181,7 +1187,7 @@ function genAesInto() {
 
 function collectEndpointForm() {
   // 普通用户：只提交 B 面返回数据（后端也只接受 response_b / response_b_code 两个字段）
-  if (!isAdmin()) {
+  if (!canConfigure()) {
     return {
       response_b: collectKv('fm-resp-b'),
       response_b_code: document.getElementById('fm-code-b')?.value || '200',
@@ -1224,11 +1230,17 @@ function openUserModal(u) {
   const lastAdmin = u?.role === 'admin' && u.status === 'active' &&
     !state.users.some((item) => item.id !== u.id && item.role === 'admin' && item.status === 'active');
   openModal(`
-    ${modalTitle(isEdit ? '编辑用户' : '创建普通用户')}
+    ${modalTitle(isEdit ? '编辑用户' : '创建用户')}
     <div class="modal-body">
       <div class="field"><label>用户名 <span class="req">*</span></label><input id="fm-u-name" type="text" value="${esc(u?.username || '')}" placeholder="至少 3 位" /></div>
       <div class="field"><label>密码 ${isEdit ? '<span class="muted">（留空则不修改）</span>' : '<span class="req">*</span>'}</label>
         <input id="fm-u-pass" type="text" autocomplete="new-password" placeholder="至少 6 位" /></div>
+      <div class="field"><label for="fm-u-role">角色</label>
+        <select id="fm-u-role"${lastAdmin ? ' disabled title="至少保留一个启用的管理员"' : ''}>
+          ${['user','developer','admin'].map(role => `<option value="${role}"${(u?.role || 'user') === role ? ' selected' : ''}>${roleLabel(role)}</option>`).join('')}
+        </select>
+        <div class="muted">开发人员可配置已分配 App 的接口并使用接口测试。管理员可管理全部 App 和用户。角色变更后需要重新登录。</div>
+      </div>
       <div class="field"><label>备注</label><input id="fm-u-remark" type="text" value="${esc(u?.remark || '')}" /></div>
       ${
         isEdit
@@ -1264,7 +1276,7 @@ async function openAssignModal(u) {
   openModal(`
     ${modalTitle('分配 App · ' + u.username)}
     <div class="modal-body">
-      <div class="hint" style="margin-bottom:12px">勾选后该用户登录后台即可查看对应 App，并编辑其中未加密接口的返回值。</div>
+      <div class="hint" style="margin-bottom:12px">${u.role === 'developer' ? '开发人员可管理所选 App 的全部接口，包括加密配置。' : '普通用户可切换所选 App 的 A/B 面并编辑 B 面返回。'}</div>
       <div class="chk-list" id="fm-app-list">${list}</div>
     </div>
     <div class="modal-foot">
@@ -1288,6 +1300,7 @@ document.addEventListener('submit', async (e) => {
       },
     });
     state.user = r.user;
+    state.testerUrl = r.tester_url || '';
     toast('登录成功', 'ok');
     if (location.hash === '#/apps') await render();
     else location.hash = '#/apps';
@@ -1850,21 +1863,24 @@ document.addEventListener('click', async (e) => {
         const username = document.getElementById('fm-u-name').value.trim();
         const password = document.getElementById('fm-u-pass').value;
         const remark = document.getElementById('fm-u-remark').value;
+        const role = document.getElementById('fm-u-role').value;
+        if (role === 'admin' && state.users.find(u => u.id === id)?.role !== 'admin' &&
+            !confirm('该账号将获得所有 App、用户和系统的管理权限，确认授予？')) break;
         if (id) {
-          const ownPasswordReset = !!password && id === state.user?.id;
-          const body = { username, remark };
+          const relogin = id === state.user?.id && (!!password || role !== state.user.role || document.getElementById("fm-u-status").value === "disabled");
+          const body = { username, remark, role };
           if (password) body.password = password;
           const st = document.getElementById('fm-u-status');
           if (st) body.status = st.value;
           await api('/users/' + id, { method: 'PATCH', body });
-          if (ownPasswordReset) {
-            toast('密码已修改，请重新登录', 'ok');
+          if (relogin) {
+            toast('账号已更新，请重新登录', 'ok');
             await logoutView();
             break;
           }
           toast('已保存', 'ok');
         } else {
-          await api('/users', { method: 'POST', body: { username, password, remark } });
+          await api('/users', { method: 'POST', body: { username, password, remark, role } });
           toast('用户创建成功', 'ok');
         }
         closeModal();
@@ -1917,7 +1933,7 @@ document.addEventListener('click', async (e) => {
             new_password: document.getElementById('pw-new').value,
           },
         });
-        toast('密码已修改，请重新登录', 'ok');
+        toast('账号已更新，请重新登录', 'ok');
         await logoutView();
         break;
       }

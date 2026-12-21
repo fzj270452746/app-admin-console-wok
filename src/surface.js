@@ -1,7 +1,7 @@
 /**
  * 站点面（surface）：同一个 Worker 按 Host 分成几个入口
  *   ADMIN_HOST  → 管理员后台（只允许 admin 登录）
- *   USER_HOST   → 普通用户前台（只允许 user 登录）
+ *   USER_HOST   → 用户前台（允许 developer 和 user 登录）
  *   TESTER_HOST → 接口测试台（静态页，任何角色都能打开，不校验登录）
  *   其它 Host   → any（workers.dev、本地调试、App 自定义域名）
  *
@@ -42,7 +42,7 @@ function hostKey(hostname) {
 /** 该 surface 是否允许此角色登录 */
 export function roleAllowed(surface, role) {
   if (surface === 'admin') return role === 'admin';
-  if (surface === 'user') return role !== 'admin';
+  if (surface === 'user') return role === 'developer' || role === 'user';
   return true;
 }
 

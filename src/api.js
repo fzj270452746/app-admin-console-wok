@@ -283,6 +283,13 @@ async function assertAppAccess(env, user, appId) {
   return app;
 }
 
+const roles = ['admin', 'developer', 'user'];
+const canConfigure = user => user.role === 'admin' || user.role === 'developer';
+
+function requireConfigurator(user) {
+  if (!canConfigure(user)) throw new ApiError('需要开发或管理员权限', 403);
+}
+
 function requireAdmin(user) {
   if (!user || user.role !== 'admin') throw new ApiError('需要管理员权限', 403);
 }
@@ -307,7 +314,7 @@ export async function handleApi(request, env, ctx, url) {
       ).bind(session.sid, Date.now()).first();
     }
 
-    // 入口面：admin.xxx 只认管理员，user.xxx 只认普通用户
+    // 入口面：admin.xxx 只认管理员，user.xxx 允许开发人员和普通用户
     const surface = surfaceOf(env, url.hostname);
     if (user && !roleAllowed(surface, user.role)) user = null;
 
@@ -329,10 +336,10 @@ export async function handleApi(request, env, ctx, url) {
 
         const meta = surfaceMeta(env);
         if (surface === 'admin' && u.role !== 'admin') {
-          return fail(`该入口仅限管理员，普通用户请访问 https://${meta.user_host || 'user 入口'} 登录`, 403);
+          return fail(`该入口仅限管理员，开发人员和普通用户请访问 https://${meta.user_host || 'user 入口'} 登录`, 403);
         }
         if (surface === 'user' && u.role === 'admin') {
-          return fail(`该入口仅限普通用户，管理员请访问 https://${meta.admin_host || 'admin 入口'} 登录`, 403);
+          return fail(`该入口仅限开发人员和普通用户，管理员请访问 https://${meta.admin_host || 'admin 入口'} 登录`, 403);
         }
 
         const configuredTtl = Number(env.SESSION_TTL);
@@ -346,7 +353,7 @@ export async function handleApi(request, env, ctx, url) {
         if (!result.meta.changes) return fail('账号状态已变更，请重新登录', 401);
         const tk = await signSession({ sid, host: url.hostname, exp: expiresAt }, secret);
         return jsonResp(
-          { ok: true, user: pubUser(u) },
+          { ok: true, user: pubUser(u), tester_url: canConfigure(u) ? meta.tester_url : '' },
           200,
           {
             'set-cookie': sessionCookie(url, tk, ttl),
@@ -365,8 +372,8 @@ export async function handleApi(request, env, ctx, url) {
         const meta = surfaceMeta(env);
         if (!user) return ok({ user: null, surface, ...meta });
         const data = { user: pubUser(user), surface, ...meta };
-        // 接口测试台只给管理员：普通用户的会话里不带 tester_host / tester_url
-        if (user.role !== 'admin') {
+        // 接口测试台入口提供给管理员和开发人员：普通用户的会话里不带 tester_host / tester_url
+        if (!canConfigure(user)) {
           delete data.tester_host;
           delete data.tester_url;
         }
@@ -596,8 +603,8 @@ export async function handleApi(request, env, ctx, url) {
         const app = await assertAppAccess(env, user, appId);
         const eps = await q.endpointsByApp(env, app.id);
         return ok({
-          app: pubApp(app, user.role === 'admin'),
-          endpoints: (eps.results || []).map((r) => pubEndpoint(r, user.role === 'admin')),
+          app: { ...pubApp(app, user.role === 'admin'), ...(user.role === 'developer' ? { domain: app.domain, domain_status: app.domain_status } : {}) },
+          endpoints: (eps.results || []).map((r) => pubEndpoint(r, canConfigure(user))),
           bind: bindInfo(env),
         });
       }
@@ -610,7 +617,7 @@ export async function handleApi(request, env, ctx, url) {
         if (user.role !== 'admin') {
           const ownApp = await assertAppAccess(env, user, appId);
           const extra = Object.keys(body || {}).filter((k) => k !== 'ab_enabled');
-          if (extra.length) return fail('普通用户仅可切换 A/B 面开关：' + extra.join(', '), 403);
+          if (extra.length) return fail('当前角色仅可切换 A/B 面开关：' + extra.join(', '), 403);
           if (body.ab_enabled === undefined) return fail('没有可更新字段');
           const cnt = await env.DB.prepare('SELECT COUNT(*) AS c FROM endpoints WHERE app_id = ?')
             .bind(ownApp.id)
@@ -791,11 +798,11 @@ export async function handleApi(request, env, ctx, url) {
         if (m === 'GET') {
           const eps = await q.endpointsByApp(env, app.id);
           return ok({
-            endpoints: (eps.results || []).map((r) => pubEndpoint(r, user.role === 'admin')),
+            endpoints: (eps.results || []).map((r) => pubEndpoint(r, canConfigure(user))),
           });
         }
         if (m === 'POST') {
-          requireAdmin(user);
+          requireConfigurator(user);
           const body = await readBody(request);
           const name = String(body.name || '').trim();
           if (!name) return fail('接口名必填');
@@ -880,7 +887,7 @@ export async function handleApi(request, env, ctx, url) {
     if (seg[0] === 'endpoints') {
       // POST /api/endpoints/genkey
       if (seg[1] === 'genkey' && m === 'POST') {
-        requireAdmin(user);
+        requireConfigurator(user);
         return ok({ material: generateAesMaterial() });
       }
 
@@ -888,7 +895,7 @@ export async function handleApi(request, env, ctx, url) {
       const row = await q.endpointById(env, epId);
       if (!row) throw new ApiError('接口不存在', 404);
       const app = await assertAppAccess(env, user, row.app_id);
-      const isAdmin = user.role === 'admin';
+      const fullAccess = canConfigure(user);
 
       // PATCH /api/endpoints/:id
       if (seg.length === 2 && (m === 'PATCH' || m === 'PUT')) {
@@ -900,7 +907,7 @@ export async function handleApi(request, env, ctx, url) {
           vals.push(v);
         };
 
-        if (!isAdmin) {
+        if (!fullAccess) {
           // 普通用户：只可编辑 B 面返回数据。加密接口同样可改——B 面明文由网关在响应时
           // 加密下发，普通用户全程接触不到密钥。A 面 / 参数 / 访问限制 / 加密设置一律只读。
           const extra = Object.keys(body || {}).filter((k) => k !== 'response_b' && k !== 'response_b_code');
@@ -977,12 +984,12 @@ export async function handleApi(request, env, ctx, url) {
           throw e;
         }
         await env.DB.prepare('UPDATE apps SET updated_at = ? WHERE id = ?').bind(t, app.id).run();
-        return ok({ endpoint: pubEndpoint(await q.endpointById(env, row.id), isAdmin) });
+        return ok({ endpoint: pubEndpoint(await q.endpointById(env, row.id), fullAccess) });
       }
 
       // DELETE /api/endpoints/:id
       if (seg.length === 2 && m === 'DELETE') {
-        requireAdmin(user);
+        requireConfigurator(user);
         await env.DB.prepare('DELETE FROM endpoints WHERE id = ?').bind(row.id).run();
         await env.DB.prepare('UPDATE apps SET updated_at = ? WHERE id = ?').bind(nowIso(), row.app_id).run();
         return ok({});
@@ -990,7 +997,7 @@ export async function handleApi(request, env, ctx, url) {
 
       // POST /api/endpoints/:id/preview  预览 A / B 两套返回
       if (seg.length === 3 && seg[2] === 'preview' && m === 'POST') {
-        if (!isAdmin) throw new ApiError('需要管理员权限', 403);
+        requireConfigurator(user);
         const encType = row.encrypt_enabled ? row.encrypt_type : 'none';
         const build = async (code, jsonRaw) => {
           const raw = safeJson(jsonRaw, {});
@@ -1024,6 +1031,8 @@ export async function handleApi(request, env, ctx, url) {
         const body = await readBody(request);
         const username = String(body.username || '').trim();
         const password = String(body.password || '');
+        const role = body.role === undefined ? 'user' : body.role;
+        if (!roles.includes(role)) return fail('无效的用户角色');
         if (!username || username.length < 3) return fail('用户名至少 3 位');
         if (!/^[A-Za-z0-9._@-]+$/.test(username)) return fail('用户名只能包含字母、数字、点、下划线、@、横线');
         if (password.length < 6) return fail('密码至少 6 位');
@@ -1034,8 +1043,8 @@ export async function handleApi(request, env, ctx, url) {
         const t = nowIso();
         const r = await env.DB.prepare(
           `INSERT INTO users (username, password_hash, salt, role, status, remark, created_at, updated_at)
-           VALUES (?, ?, ?, 'user', 'active', ?, ?, ?)`,
-        ).bind(username, hash, salt, String(body.remark || ''), t, t).run();
+           VALUES (?, ?, ?, ?, 'active', ?, ?, ?)`,
+        ).bind(username, hash, salt, role, String(body.remark || ''), t, t).run();
         const u = await q.userById(env, r.meta.last_row_id);
         return ok({ user: pubUser(u) });
       }
@@ -1053,6 +1062,10 @@ export async function handleApi(request, env, ctx, url) {
           fields.push(`${k} = ?`);
           vals.push(v);
         };
+        if (body.role !== undefined) {
+          if (!roles.includes(body.role)) return fail('无效的用户角色');
+          set('role', body.role);
+        }
         if (body.username !== undefined) {
           const n = String(body.username).trim();
           if (!n) return fail('用户名不能为空');
@@ -1079,13 +1092,14 @@ export async function handleApi(request, env, ctx, url) {
         if (!fields.length) return fail('没有可更新字段');
         set('updated_at', nowIso());
         const disabling = body.status === 'disabled';
+        const protectLast = disabling || (body.role !== undefined && body.role !== 'admin');
         const update = env.DB.prepare(
-          `UPDATE users SET ${fields.join(', ')} WHERE id = ?` + (disabling
+          `UPDATE users SET ${fields.join(', ')} WHERE id = ?` + (protectLast
             ? " AND (role <> 'admin' OR status <> 'active' OR EXISTS (" +
               "SELECT 1 FROM users WHERE role = 'admin' AND status = 'active' AND id <> ?))"
             : ''),
-        ).bind(...vals, target.id, ...(disabling ? [target.id] : []));
-        const revoke = passwordChanged || disabling;
+        ).bind(...vals, target.id, ...(protectLast ? [target.id] : []));
+        const revoke = passwordChanged || disabling || (body.role !== undefined && body.role !== target.role);
         const [result] = await env.DB.batch(revoke ? [
           update,
           env.DB.prepare('DELETE FROM sessions WHERE user_id = ? AND changes() > 0').bind(target.id),
