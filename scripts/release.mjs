@@ -35,9 +35,20 @@ function deploy(prod) {
 async function check(prod = false) {
   const [admin, user, tester] = (prod ? production : stage).map(h => 'https://' + h + '.appsmanagers.com');
   async function get(url) {
-    const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(15000) });
-    assert.equal(response.status, 200, url);
-    return response;
+    for (let attempt = 1; ; attempt++) {
+      try {
+        const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(15000) });
+        assert.equal(response.status, 200, url);
+        return response;
+      } catch (error) {
+        const code = error.cause?.code || error.name;
+        if (attempt >= 4 || !['UND_ERR_CONNECT_TIMEOUT', 'TimeoutError', 'ECONNRESET', 'EAI_AGAIN', 'UND_ERR_SOCKET'].includes(code)) {
+          throw new Error('检查失败 ' + url, { cause: error });
+        }
+        console.warn('网络暂时不可用，重试', url, attempt, code);
+        await new Promise(resolve => setTimeout(resolve, 1000 * attempt));
+      }
+    }
   }
   await Promise.all([admin, user].map(async base => {
     const health = await (await get(base + '/health')).json();
