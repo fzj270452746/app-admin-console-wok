@@ -17,16 +17,18 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/fzj270452746/app-admin-console.git"
+    "url": "git+https://github.com/fzj270452746/app-admin-console-wok.git"
   },
   "scripts": {
     "dev": "wrangler dev",
-    "deploy": "wrangler deploy",
+    "deploy": "node scripts/release.mjs stage",
     "tail": "wrangler tail",
-    "db:create": "wrangler d1 create app-server-db",
-    "db:init": "wrangler d1 execute app-server-db --remote --file=./schema.sql",
-    "db:init:local": "wrangler d1 execute app-server-db --local --file=./schema.sql",
-    "tester": "node scripts/serve-tester.mjs"
+    "db:create": "wrangler d1 create app-server-test-db",
+    "db:init": "wrangler d1 execute app-server-test-db --remote --file=./schema.sql",
+    "db:init:local": "wrangler d1 execute app-server-test-db --local --file=./schema.sql",
+    "tester": "node scripts/serve-tester.mjs",
+    "test:staging": "node scripts/release.mjs check",
+    "promote": "node scripts/release.mjs promote"
   },
   "devDependencies": {
     "wrangler": "^4.0.0"

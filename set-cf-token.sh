@@ -49,10 +49,10 @@ fi
 echo "▶ [2/2] 写入 Worker Secret CF_API_TOKEN ..."
 # 注意：wrangler 自己认 CLOUDFLARE_API_TOKEN / CF_API_TOKEN 环境变量，
 # 这里必须从它的环境里摘掉，否则 wrangler 会拿业务令牌去部署
-printf '%s' "$TOKEN" | env -u CF_API_TOKEN -u CLOUDFLARE_API_TOKEN npx wrangler secret put CF_API_TOKEN >/dev/null
+printf '%s' "$TOKEN" | env -u CF_API_TOKEN -u CLOUDFLARE_API_TOKEN npx wrangler secret put CF_API_TOKEN --config wrangler.production.toml >/dev/null
 echo "  ✔ 已写入（不会出现在代码或日志里）"
 
 echo ""
 echo "✅ 完成。现在创建 / 修改 App 时会自动绑定它的域名。"
 echo "   验证：后台 App 详情页「自定义域名绑定」应不再是「未配置 CF_API_TOKEN」"
-echo "   想撤销：Cloudflare → My Profile → API Tokens 里 Revoke，或 npx wrangler secret delete CF_API_TOKEN"
+echo "   想撤销：Cloudflare → My Profile → API Tokens 里 Revoke，或 npx wrangler secret delete CF_API_TOKEN --config wrangler.production.toml"

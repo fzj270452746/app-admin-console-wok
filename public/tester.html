@@ -238,6 +238,10 @@
   <div class="logo">T</div>
   <div>
     <h1>接口测试台</h1>
+    <script>if (location.hostname === 'test-api.appsmanagers.com') {
+      document.title = '[测试] ' + document.title;
+      document.currentScript.previousElementSibling.textContent = '测试环境 · 接口测试台';
+    }</script>
     <div class="sub">直接打对外接口，覆盖 GET / POST、地区、时区、参数加密、方法不匹配等条件</div>
   </div>
   <div class="spacer"></div>

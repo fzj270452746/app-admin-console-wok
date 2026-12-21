@@ -1,4 +1,5 @@
-name = "app-server"
+# 测试环境，正式发布请用 npm run promote
+name = "app-server-test"
 account_id = "9a52c7d856566b65c298366118dc1e4e"
 main = "src/index.js"
 compatibility_date = "2025-01-01"
@@ -26,12 +27,12 @@ run_worker_first = true
 enabled = true
 
 # ── D1 数据库 ────────────────────────────────────────────────
-# 首次部署前执行： npx wrangler d1 create app-server-db
+# 首次部署前执行： npx wrangler d1 create app-server-test-db
 # 把命令输出的 database_id 填到下面
 [[d1_databases]]
 binding = "DB"
-database_name = "app-server-db"
-database_id = "733ee291-7294-497a-9a29-3392f0d5a23f"
+database_name = "app-server-test-db"
+database_id = "2125a4d5-694a-4318-a531-e845d1f370e5"
 
 # 每 6 小时自动检测一次 App 上下架状态
 [triggers]
@@ -59,14 +60,14 @@ SESSION_TTL = "604800"
 # 日志保留条数上限（每个 App）的初始值；后台「系统设置」里改过后以数据库设置为准
 LOG_KEEP = "100"
 # 本 Worker 名称，绑定自定义域名时作为 service 字段（与顶部 name 保持一致）
-WORKER_NAME = "app-server"
+WORKER_NAME = "app-server-test"
 # Cloudflare 账号 ID（用于域名自动绑定，非敏感）
 CF_ACCOUNT_ID = "9a52c7d856566b65c298366118dc1e4e"
 # 三个入口域名：admin 入口只允许管理员登录，user 入口只允许普通用户登录，
 # tester 入口是接口测试台静态页（任何角色都能打开，不校验登录）
-ADMIN_HOST = "admin.appsmanagers.com"
-USER_HOST = "user.appsmanagers.com"
-TESTER_HOST = "testapi.appsmanagers.com"
+ADMIN_HOST = "test.appsmanagers.com"
+USER_HOST = "test-user.appsmanagers.com"
+TESTER_HOST = "test-api.appsmanagers.com"
 # 是否在接口响应里返回 A/B 调试头（x-app-side / x-ab-side / x-ab-reason）
 # 默认 0 = 不返回，避免所有 App 域名共享同一组特征头；排查选面问题时临时设为 "1"
 EXPOSE_AB_HEADERS = "0"

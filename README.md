@@ -8,14 +8,20 @@
 
 运行 npm run dev，打开 http://localhost:8787，用 appmanager 登录。密码仅用于空库首次初始化，后续通过后台修改。进入 App 管理，新增 App，填写名称、AppID 和独立的接口域名，Bundle ID 可选。本地未配置 Cloudflare 令牌时不会自动绑定域名。
 
-## 生产环境
+## 环境与发布
 
-项目已部署在 Mottekkehuan 工作组，Worker 为 app-server，D1 为 app-server-db（APAC）。wrangler.toml 的 account_id 和 CF_ACCOUNT_ID 必须保持一致。更新前用 npx wrangler whoami 确认有目标账号权限，然后运行 npm run deploy。无需重新创建数据库或重新绑定入口。
+| 入口 | 测试 | 正式 |
+| --- | --- | --- |
+| 管理后台 | https://test.appsmanagers.com | https://admin.appsmanagers.com |
+| 用户中心 | https://test-user.appsmanagers.com | https://user.appsmanagers.com |
+| 接口测试台 | https://test-api.appsmanagers.com | https://testapi.appsmanagers.com |
+| Worker | app-server-test | app-server |
+| D1 | app-server-test-db | app-server-db |
+| 配置 | wrangler.toml | wrangler.production.toml |
 
-- 管理后台 https://admin.appsmanagers.com
-- 普通用户 https://user.appsmanagers.com
-- 公开测试台 https://testapi.appsmanagers.com
+两个环境属于 Mottekkehuan 工作组，分别使用独立的数据库和密码。测试环境不配置域名自动绑定令牌。入口已由 Cloudflare 自定义域名绑定，勿添加 routes。初始密码仅保存在部署机器的 .dev.vars.staging 和 .dev.vars.production 中。不要提交密码或令牌。
 
-生产初始密码保存在部署机器的 .dev.vars.production 中，仅用于首次初始化。请登录后修改。根域名保留，勿在 wrangler.toml 添加 routes，以免覆盖运行时绑定的域名。
-
-新 App 接口域名可在该工作组的 Worker 自定义域名设置里手动绑定。要启用自动绑定，需单独为目标账号和相关域名配置 CF_API_TOKEN，执行 ./set-cf-token.sh。不要使用个人登录凭据作为 Worker 令牌。
+1. 在 staging 分支开发并提交。运行 npm run deploy 推送 staging 并部署该提交到测试环境。默认 Wrangler 配置只指向测试环境。
+2. 运行 npm run test:staging 检查版本、管理和用户入口、数据库初始化及测试台。用测试账号验证本次功能及相关回归场景，记录通过验收的完整 SHA。如有改动，重新测试。
+3. 验收通过后，在 staging 分支执行 npm run promote -- <验收通过的完整SHA>。脚本要求本地、远端 staging 和线上测试版本一致，且包含远端 main。正式部署和入口检查成功后才快进远端 main。如正式检查失败，先检查 Worker 版本，必要时在 Cloudflare 回滚，勿强推分支。
+4. 发布只更新代码，测试数据和账号不复制到生产。数据库变更需在测试库先验证。部署依赖本机 Git 和 Wrangler 的登录权限。直接用控制台或手动推送可绕过本地脚本，请统一通过上述命令发布。

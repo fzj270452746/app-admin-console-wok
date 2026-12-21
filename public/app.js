@@ -1,3 +1,4 @@
+const staging = ['test.appsmanagers.com', 'test-user.appsmanagers.com'].includes(location.hostname);
 /* App 管理后台 · 前端（无构建，原生 ES Module） */
 
 const $root = document.getElementById('root');
@@ -258,7 +259,7 @@ async function render(logPage = 1) {
   const loading = '<div class="empty"><div class="big">◌</div>加载中…</div>';
   $root.innerHTML = `<div class="app-shell">
     <aside class="sidebar">
-      <div class="sb-brand"><div class="dot">A</div><b>${state.surface === 'user' ? '用户中心' : 'App 管理后台'}</b></div>
+      <div class="sb-brand"><div class="dot">${staging ? '测' : 'A'}</div><b>${staging ? '测试环境 · ' : ''}${state.surface === 'user' ? '用户中心' : 'App 管理后台'}</b></div>
       ${navHtml}
       <div class="sb-spacer"></div>
       <div class="sb-user">
@@ -350,7 +351,7 @@ function viewLogin() {
     : '';
   return `<div class="login-wrap"><div class="login-card">
     <div class="brand-dot">A</div>
-    <h1>${userSide ? '用户中心' : 'App 管理后台'}</h1>
+    <h1>${staging ? '测试环境 · ' : ''}${userSide ? '用户中心' : 'App 管理后台'}</h1>
     <p class="sub">${userSide ? '登录以查看与管理分配给你的 App' : '登录以管理 App、接口配置与请求日志'}</p>
     <form id="login-form">
       <div class="field"><label>用户名</label><input id="lg-user" type="text" autocomplete="username" placeholder="请输入用户名" /></div>
@@ -1939,7 +1940,7 @@ window.addEventListener('hashchange', () => {
     state.surface = r.surface || 'any';
     state.hosts = { admin_host: r.admin_host || '', user_host: r.user_host || '' };
     state.testerUrl = r.tester_url || '';
-    document.title = state.surface === 'user' ? '用户中心' : 'App 管理后台';
+    document.title = (staging ? '[测试] ' : '') + (state.surface === 'user' ? '用户中心' : 'App 管理后台');
   } catch {
     state.user = null;
   }

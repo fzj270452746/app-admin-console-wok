@@ -75,7 +75,7 @@ export default {
       if (path === '/tester.html') return interfaceNotFound();
 
       if (path === '/health' || path === '/api/health') {
-        return jsonResp({ ok: true, time: nowIso() });
+        return jsonResp({ ok: true, time: nowIso(), release: env.RELEASE_SHA || '', worker: env.WORKER_NAME });
       }
 
       if (path.startsWith('/api/')) return await handleApi(request, env, ctx, url);
