@@ -1,0 +1,1533 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>接口测试台 · API Tester</title>
+<style>
+  :root {
+    --bg: #0b0d12;
+    --bg-soft: #11141b;
+    --card: #161a23;
+    --card-2: #1c212c;
+    --line: #262c3a;
+    --line-soft: #1e2432;
+    --txt: #e6eaf2;
+    --txt-dim: #9aa4b8;
+    --txt-faint: #6b7488;
+    --pri: #4f7cff;
+    --pri-soft: rgba(79, 124, 255, 0.14);
+    --ok: #2ecc8f;
+    --warn: #f0b429;
+    --err: #ff5c5c;
+    --radius: 12px;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body {
+    margin: 0; min-height: 100vh; color: var(--txt);
+    background: radial-gradient(1200px 600px at 70% -10%, #1a2233 0%, var(--bg) 55%) no-repeat, var(--bg);
+    font: 14px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  input, select, textarea, button { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  code, pre, .mono { font-family: var(--mono); }
+
+  /* ── 头部 ── */
+  header {
+    display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+    padding: 18px 22px 14px; border-bottom: 1px solid var(--line-soft);
+  }
+  .logo {
+    width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center;
+    background: linear-gradient(135deg, var(--pri), #8b5cf6); color: #fff; font-weight: 800; font-size: 15px;
+  }
+  header h1 { margin: 0; font-size: 16.5px; letter-spacing: .2px; }
+  header .sub { color: var(--txt-faint); font-size: 12.5px; }
+  header .spacer { flex: 1; }
+  .channel { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--txt-dim); flex-wrap: wrap; justify-content: flex-end; }
+  .channel select { max-width: 190px; }
+
+  main {
+    display: grid; grid-template-columns: minmax(420px, 1fr) minmax(420px, 1fr);
+    gap: 18px; padding: 18px 22px 26px; align-items: start;
+  }
+  @media (max-width: 1080px) { main { grid-template-columns: 1fr; } }
+
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 16px 16px 18px; margin-bottom: 16px;
+  }
+  .card > h2 {
+    margin: 0 0 14px; font-size: 13px; letter-spacing: .5px; color: var(--txt-dim);
+    display: flex; align-items: center; gap: 8px; text-transform: uppercase;
+  }
+  .card > h2 .n {
+    width: 18px; height: 18px; border-radius: 6px; background: var(--pri-soft); color: #8fb0ff;
+    display: grid; place-items: center; font-size: 11px; font-weight: 700;
+  }
+
+  .field { margin-bottom: 13px; }
+  .field:last-child { margin-bottom: 0; }
+  .field > label { display: block; margin-bottom: 6px; font-size: 12.5px; color: var(--txt-dim); }
+  .field > label .req { color: var(--err); }
+  input[type="text"], input[type="number"], select, textarea {
+    width: 100%; background: var(--bg-soft); border: 1px solid var(--line); border-radius: 9px;
+    padding: 9px 11px; outline: none; transition: .15s; font-size: 13.5px;
+  }
+  input[type="text"].mono, textarea.mono { font-family: var(--mono); font-size: 12.5px; }
+  input:focus, select:focus, textarea:focus { border-color: var(--pri); box-shadow: 0 0 0 3px var(--pri-soft); }
+  select { appearance: none; padding-right: 30px;
+    background-image: linear-gradient(45deg, transparent 50%, var(--txt-faint) 50%), linear-gradient(135deg, var(--txt-faint) 50%, transparent 50%);
+    background-position: calc(100% - 15px) 50%, calc(100% - 10px) 50%; background-size: 5px 5px, 5px 5px; background-repeat: no-repeat;
+  }
+  textarea { resize: vertical; min-height: 90px; }
+  .hint { font-size: 11.8px; color: var(--txt-faint); margin-top: 6px; line-height: 1.5; }
+  .hint code { color: #9db4e8; }
+  .enc-dirs { margin-top: 10px; display: grid; gap: 6px; }
+  .enc-dirs > div {
+    display: flex; gap: 8px; align-items: baseline; font-size: 11.8px; line-height: 1.55;
+    color: var(--txt-faint); background: var(--bg-soft); border: 1px solid var(--line-soft);
+    border-radius: 8px; padding: 7px 10px;
+  }
+  .enc-dirs b {
+    flex: 0 0 auto; font-size: 11px; font-weight: 700; color: #9db4e8;
+    background: var(--pri-soft); border-radius: 5px; padding: 1px 7px;
+  }
+  .enc-dirs span { min-width: 0; }
+  .enc-dirs span code { color: #9db4e8; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+  .row4 { display: grid; grid-template-columns: 1.15fr .75fr 1fr auto; gap: 10px; }
+  @media (max-width: 640px) { .row2, .row3, .row4 { grid-template-columns: 1fr; } }
+
+  /* ── 控件 ── */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    padding: 8px 14px; border-radius: 9px; border: 1px solid var(--line); background: var(--card-2);
+    color: var(--txt); font-size: 13px; transition: .15s; white-space: nowrap;
+  }
+  .btn:hover { border-color: #37405a; background: #232a38; }
+  .btn.primary { background: var(--pri); border-color: var(--pri); color: #fff; font-weight: 600; }
+  .btn.primary:hover { background: #3f6df5; }
+  .btn.ghost { background: transparent; }
+  .btn.mini { padding: 5px 10px; font-size: 12px; border-radius: 7px; }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .seg { display: inline-flex; padding: 3px; gap: 3px; background: var(--bg-soft); border: 1px solid var(--line); border-radius: 10px; }
+  .seg button {
+    border: 0; background: transparent; color: var(--txt-dim); padding: 6px 14px; border-radius: 7px;
+    font-size: 12.5px; font-weight: 600; letter-spacing: .4px;
+  }
+  .seg button.on { background: var(--pri); color: #fff; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .chip {
+    border: 1px solid var(--line); background: var(--bg-soft); color: var(--txt-dim);
+    padding: 4px 9px; border-radius: 999px; font-size: 12px;
+  }
+  .chip:hover { border-color: var(--pri); color: var(--txt); }
+  .chip.on { background: var(--pri-soft); border-color: var(--pri); color: #b9ccff; }
+  .checks { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 8px; }
+  .checks label { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--txt-dim); cursor: pointer; }
+  .checks input { accent-color: var(--pri); }
+  .switch { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--txt-dim); cursor: pointer; }
+
+  /* ── 参数行 ── */
+  .prow, .hrow { display: grid; gap: 8px; margin-bottom: 8px; align-items: center; }
+  .prow { grid-template-columns: 1fr 1.3fr 110px 32px; }
+  .hrow { grid-template-columns: 1fr 1.3fr 32px; }
+  .prow input, .hrow input, .prow select { padding: 7px 9px; font-size: 12.5px; }
+  .icon-btn {
+    width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--line);
+    background: transparent; color: var(--txt-faint); display: grid; place-items: center; font-size: 13px;
+  }
+  .icon-btn:hover { color: var(--err); border-color: var(--err); }
+  .req-tag { color: var(--err); font-size: 11px; margin-left: 4px; }
+
+  /* ── URL 预览 ── */
+  .urlbox {
+    display: flex; align-items: center; gap: 10px; margin-top: 4px;
+    background: var(--bg-soft); border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px;
+  }
+  .urlbox .u {
+    flex: 1; min-width: 0; font-family: var(--mono); font-size: 12px; color: #9db4e8;
+    overflow-x: auto; white-space: nowrap; scrollbar-width: thin;
+  }
+  .urlbox .u b { color: var(--pri); font-weight: 600; }
+
+  /* ── 结果 ── */
+  .res-empty {
+    border: 1px dashed var(--line); border-radius: var(--radius); padding: 34px 20px;
+    text-align: center; color: var(--txt-faint); font-size: 13px; margin-bottom: 16px;
+  }
+  .statusbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 7px; padding: 5px 12px; border-radius: 999px;
+    font-weight: 700; font-size: 13px; letter-spacing: .3px;
+  }
+  .pill.ok { background: rgba(46, 204, 143, .14); color: #43e0a0; border: 1px solid rgba(46, 204, 143, .35); }
+  .pill.warn { background: rgba(240, 180, 41, .14); color: #f5c451; border: 1px solid rgba(240, 180, 41, .35); }
+  .pill.err { background: rgba(255, 92, 92, .14); color: #ff7d7d; border: 1px solid rgba(255, 92, 92, .35); }
+  .pill.face { background: var(--pri-soft); color: #a8c0ff; border: 1px solid rgba(79, 124, 255, .35); }
+  .meta { color: var(--txt-faint); font-size: 12px; }
+  .meta b { color: var(--txt-dim); font-weight: 600; }
+  .bizline { margin: 2px 0 12px; font-size: 12.8px; color: var(--txt-dim); }
+  .bizline .k { color: var(--txt-faint); }
+  .bizline .v { color: #cdd6e6; font-family: var(--mono); }
+  .bizline .msg { color: #ffc9a3; }
+
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin: 4px 0 12px; flex-wrap: wrap; }
+  .tabs button {
+    border: 0; background: transparent; color: var(--txt-faint); padding: 7px 12px; font-size: 12.5px;
+    border-bottom: 2px solid transparent; border-radius: 6px 6px 0 0;
+  }
+  .tabs button.on { color: var(--txt); border-bottom-color: var(--pri); background: rgba(79,124,255,.07); }
+  .pane { display: none; }
+  .pane.on { display: block; }
+  pre.out {
+    margin: 0; background: var(--bg-soft); border: 1px solid var(--line); border-radius: 9px;
+    padding: 12px 13px; font-size: 12.5px; line-height: 1.6; overflow: auto; max-height: 420px;
+    white-space: pre-wrap; word-break: break-word;
+  }
+  pre.out.tight { max-height: 240px; }
+  .kv { width: 100%; border-collapse: collapse; font-size: 12.3px; }
+  .kv td { padding: 5px 8px; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
+  .kv td:first-child { color: var(--txt-dim); white-space: nowrap; width: 34%; font-family: var(--mono); }
+  .kv td:last-child { font-family: var(--mono); color: #c9d3e6; word-break: break-all; }
+  .tagline { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; align-items: center; }
+  .tag { font-size: 11.5px; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--line); color: var(--txt-dim); background: var(--bg-soft); }
+  .tag.ok { color: #43e0a0; border-color: rgba(46,204,143,.35); }
+  .tag.bad { color: #ff8a8a; border-color: rgba(255,92,92,.35); }
+
+  /* ── 历史 ── */
+  .hist { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 260px; overflow: auto; }
+  .hist li {
+    display: grid; grid-template-columns: 52px 1fr auto; gap: 10px; align-items: center;
+    padding: 7px 9px; border: 1px solid var(--line-soft); border-radius: 8px; background: var(--bg-soft);
+    font-size: 12.3px; cursor: pointer;
+  }
+  .hist li:hover { border-color: var(--pri); }
+  .hist .m { font-family: var(--mono); font-weight: 700; color: var(--txt-dim); font-size: 11.5px; }
+  .hist .e { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #cdd6e6; font-family: var(--mono); }
+  .hist .s { font-family: var(--mono); font-size: 11.5px; }
+  .hist .s.ok { color: #43e0a0; } .hist .s.warn { color: #f5c451; } .hist .s.err { color: #ff7d7d; }
+  .empty-mini { color: var(--txt-faint); font-size: 12.3px; }
+
+  /* ── 矩阵 ── */
+  .matrix { padding: 0 22px 30px; }
+  .matrix .card { margin-bottom: 0; }
+  table.grid { width: 100%; border-collapse: collapse; font-size: 12.4px; margin-top: 12px; }
+  table.grid th, table.grid td { padding: 7px 10px; border-bottom: 1px solid var(--line-soft); text-align: left; white-space: nowrap; }
+  table.grid th { color: var(--txt-faint); font-weight: 600; font-size: 11.8px; text-transform: uppercase; letter-spacing: .4px; }
+  table.grid td.mono { font-family: var(--mono); }
+  table.grid tr:hover td { background: rgba(255,255,255,.02); }
+  .grp { display: inline-block; min-width: 20px; text-align: center; padding: 1px 7px; border-radius: 6px; font-weight: 700; }
+  .grp.g1 { background: rgba(79,124,255,.16); color: #a8c0ff; }
+  .grp.g2 { background: rgba(46,204,143,.16); color: #6ff0bb; }
+  .grp.g3 { background: rgba(240,180,41,.16); color: #f8d07d; }
+  .grp.g4 { background: rgba(255,92,92,.16); color: #ff9a9a; }
+  .grp.g5 { background: rgba(139,92,246,.18); color: #c9b4ff; }
+  .mono-dim { color: var(--txt-faint); font-family: var(--mono); }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">T</div>
+  <div>
+    <h1>接口测试台</h1>
+    <div class="sub">直接打对外接口，覆盖 GET / POST、地区、时区、参数加密、方法不匹配等条件</div>
+  </div>
+  <div class="spacer"></div>
+  <div class="channel">
+    <span>发送通道</span>
+    <select id="f-channel" style="width:auto;padding:5px 26px 5px 9px;font-size:12.5px">
+      <option value="auto">自动</option>
+      <option value="proxy">本地代理（全量响应头 / 自定义 UA）</option>
+      <option value="direct">浏览器直连</option>
+    </select>
+    <span id="chan-dot" class="tag">检测中…</span>
+  </div>
+</header>
+
+<main>
+  <!-- ══════════ 左：配置 ══════════ -->
+  <section>
+    <div class="card">
+      <h2><span class="n">1</span>目标</h2>
+
+      <div class="field">
+        <label>接口地址 <span class="req">*</span></label>
+        <input type="text" id="f-url" class="mono" list="url-list" placeholder="https://testapi.example.com/v1/config" spellcheck="false">
+        <datalist id="url-list"></datalist>
+        <div class="hint">直接粘贴自定义域名上的完整地址；没写 <code>https://</code> 会自动补。地址里自带的 query 原样保留，参数表里的同名参数不覆盖它。</div>
+      </div>
+
+      <div class="field">
+        <label>方法</label>
+        <div class="row4" style="grid-template-columns:auto 1fr;align-items:center">
+          <div class="seg" id="f-method">
+            <button data-m="GET" class="on">GET</button>
+            <button data-m="POST">POST</button>
+          </div>
+          <select id="f-other">
+            <option value="">其它方法（用来测 405 / 预检）…</option>
+            <option value="HEAD">HEAD</option>
+            <option value="PUT">PUT</option>
+            <option value="PATCH">PATCH</option>
+            <option value="DELETE">DELETE</option>
+            <option value="OPTIONS">OPTIONS</option>
+          </select>
+        </div>
+        <div class="hint" id="method-hint"></div>
+      </div>
+
+      <div class="urlbox">
+        <span class="u" id="url-preview">—</span>
+        <button class="btn mini" id="btn-copy-url">复制</button>
+      </div>
+      <div class="hint">上面是「参数表 / 地区 / 时区」注入之后实际会请求的地址。</div>
+    </div>
+
+    <div class="card">
+      <h2><span class="n">2</span>参数</h2>
+      <div id="params"></div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <button class="btn mini" id="btn-add-param">+ 添加参数</button>
+        <button class="btn mini ghost" id="btn-toggle-import">粘贴 JSON 导入</button>
+        <span class="hint" id="param-note" style="margin:0"></span>
+      </div>
+      <div class="hint" id="param-where" style="margin-top:6px"></div>
+
+      <div id="import-box" style="display:none;margin-top:10px">
+        <textarea id="import-text" class="mono" spellcheck="false"
+          placeholder='{"ver":2,"uid":"u123"}&#10;或参数表定义：[{"name":"ver","type":"number","default":"2"}]'></textarea>
+        <div style="display:flex;gap:8px;margin-top:8px;align-items:center">
+          <button class="btn mini primary" id="btn-import">导入</button>
+          <button class="btn mini ghost" id="btn-import-cancel">取消</button>
+          <span class="hint" id="import-err" style="margin:0;color:var(--err)"></span>
+        </div>
+      </div>
+
+      <div class="field" style="margin-top:14px">
+        <label>地区（Locale regionCode）</label>
+        <div class="row2" style="grid-template-columns:1fr 1fr">
+          <input type="text" id="f-region" class="mono" placeholder="HK" maxlength="6" spellcheck="false">
+          <input type="text" id="f-region-name" class="mono" placeholder="参数名 region" spellcheck="false">
+        </div>
+        <div class="chips" id="region-chips"></div>
+        <div class="checks">
+          <label><input type="checkbox" id="rin-query" checked> query</label>
+          <label><input type="checkbox" id="rin-body" checked> 请求体</label>
+          <label><input type="checkbox" id="rin-header"> 请求头 x-region</label>
+        </div>
+        <div class="hint">服务端取值优先级：请求体 &gt; query &gt; 请求头 <code>x-region</code>。地区项只在接口开启了「地区限制」时影响 A/B 选面。</div>
+      </div>
+
+      <div class="field">
+        <label>时区</label>
+        <div class="row3" style="grid-template-columns:1.6fr .9fr auto;align-items:center">
+          <select id="f-tz"></select>
+          <input type="text" id="f-tz-name" class="mono" placeholder="参数名 timezone" spellcheck="false">
+          <label class="switch"><input type="checkbox" id="f-tz-on"> 发送</label>
+        </div>
+        <div class="checks">
+          <label><input type="checkbox" id="tzin-query"> query</label>
+          <label><input type="checkbox" id="tzin-body" checked> 请求体</label>
+        </div>
+        <div class="hint">作为自定义业务参数跟随请求（如 <code>timezone=Asia/Shanghai</code>）；接口参数表里声明了该项才会被服务端校验。</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2><span class="n">3</span>参数加密（双向）</h2>
+      <div class="row2">
+        <div class="field">
+          <label>类型</label>
+          <select id="f-enc">
+            <option value="none">none（明文 JSON）</option>
+            <option value="base64">base64（UTF-8 JSON → Base64）</option>
+            <option value="aes">aes（AES-CBC + PKCS7 + Base64）</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>请求体编码</label>
+          <select id="f-content-type">
+            <option value="json">application/json</option>
+            <option value="form">application/x-www-form-urlencoded</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="enc-box">
+        <div class="row2">
+          <div class="field">
+            <label>Key（hex 32/48/64 或 base64 16/24/32 字节）</label>
+            <input type="text" id="f-key" class="mono" placeholder="后台接口配置里的 Key" spellcheck="false">
+          </div>
+          <div class="field">
+            <label>IV（hex 32 或 base64 16 字节）</label>
+            <input type="text" id="f-iv" class="mono" placeholder="后台接口配置里的 IV" spellcheck="false">
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <button class="btn mini" id="btn-genkey">生成随机 Key / IV</button>
+          <span class="hint" id="enc-preview" style="margin:0"></span>
+        </div>
+        <div class="enc-dirs">
+          <div><b>请求</b><span id="enc-req-hint"></span></div>
+          <div><b>返回</b><span id="enc-res-hint"></span></div>
+        </div>
+      </div>
+
+      <div class="field" style="margin-top:12px">
+        <label class="switch"><input type="checkbox" id="f-raw-on"> 使用自定义请求体（可测解密失败 / 畸形 JSON）</label>
+        <textarea id="f-raw-body" class="mono" spellcheck="false" style="display:none;margin-top:8px"
+          placeholder='{"data":"本应过期的密文"}'></textarea>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2><span class="n">4</span>其它</h2>
+      <div class="field">
+        <label>请求头</label>
+        <div id="headers"></div>
+        <button class="btn mini" id="btn-add-header" style="margin-top:2px">+ 添加请求头</button>
+        <div class="hint">直连模式下浏览器会忽略 <code>User-Agent</code> / <code>Cookie</code> / <code>Host</code> 等受限头，需要时切「本地代理」。</div>
+      </div>
+      <div class="field">
+        <label>超时（毫秒）</label>
+        <input type="number" id="f-timeout" class="mono" min="500" step="500">
+      </div>
+    </div>
+
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:16px">
+      <button class="btn primary" id="btn-send" style="padding:11px 26px">发送请求</button>
+      <button class="btn" id="btn-reset">重置</button>
+      <span class="hint" style="margin:0">⌘ / Ctrl + Enter 发送</span>
+      <span class="hint" id="send-err" style="margin:0;color:var(--err)"></span>
+    </div>
+  </section>
+
+  <!-- ══════════ 右：结果 ══════════ -->
+  <section>
+    <div class="res-empty" id="res-empty">还没有发送过请求 —— 填好完整接口地址与方法，点「发送请求」。</div>
+
+    <div class="card" id="res-card" hidden>
+      <div class="statusbar">
+        <span class="pill ok" id="res-status">200</span>
+        <span class="pill face" id="res-face" hidden>面 B</span>
+        <span class="meta"><b id="res-ms">0</b> ms · <b id="res-size">0</b> B · <span id="res-method">GET</span></span>
+        <span class="spacer" style="flex:1"></span>
+        <button class="btn mini" id="btn-copy-res">复制响应</button>
+        <button class="btn mini" id="btn-copy-curl">复制 curl</button>
+      </div>
+
+      <div class="bizline" id="res-biz"></div>
+
+      <div class="tagline" id="res-tags"></div>
+
+      <div class="tabs">
+        <button data-tab="body" class="on">响应体</button>
+        <button data-tab="headers">响应头 <span class="mono-dim" id="res-hcount"></span></button>
+        <button data-tab="req">请求详情</button>
+      </div>
+
+      <div class="pane on" data-pane="body">
+        <div id="res-dec" style="display:none;margin-bottom:10px">
+          <div class="hint" style="margin:0 0 6px">已用当前 Key/IV 解密 <code>data</code>：</div>
+          <pre class="out tight" id="res-dec-pre"></pre>
+        </div>
+        <pre class="out" id="res-body-pre"></pre>
+      </div>
+
+      <div class="pane" data-pane="headers">
+        <table class="kv"><tbody id="res-headers"></tbody></table>
+      </div>
+
+      <div class="pane" data-pane="req">
+        <div class="hint" style="margin:0 0 8px">实际发出的请求（可整段复制成 curl）：</div>
+        <pre class="out" id="res-req-pre"></pre>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2><span class="n">↺</span>历史 <button class="btn mini ghost" id="btn-clear-hist" style="margin-left:auto">清空</button></h2>
+      <ul class="hist" id="hist"></ul>
+      <div class="empty-mini" id="hist-empty">点「发送请求」后，最近 30 次条件会记录在这里，点一条即可回填。</div>
+    </div>
+  </section>
+</main>
+
+<!-- ══════════ 条件矩阵 ══════════ -->
+<section class="matrix">
+  <div class="card">
+    <h2><span class="n">⚡</span>条件矩阵（一次跑完多组地区 / 方法）</h2>
+    <div class="row2">
+      <div class="field">
+        <label>地区值（逗号分隔，留空 = 不带地区）</label>
+        <input type="text" id="mx-regions" class="mono" value="CN,HK,TW,US,JP,SG" spellcheck="false">
+      </div>
+      <div class="field">
+        <label>方法</label>
+        <div class="checks" id="mx-methods" style="margin-top:6px">
+          <label><input type="checkbox" value="GET" checked> GET</label>
+          <label><input type="checkbox" value="POST" checked> POST</label>
+          <label><input type="checkbox" value="HEAD"> HEAD</label>
+          <label><input type="checkbox" value="PUT"> PUT</label>
+          <label><input type="checkbox" value="OPTIONS"> OPTIONS</label>
+        </div>
+      </div>
+    </div>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <button class="btn" id="btn-matrix">开始跑矩阵</button>
+      <span class="hint" id="mx-status" style="margin:0"></span>
+    </div>
+    <div id="mx-wrap" style="display:none">
+      <table class="grid">
+        <thead>
+          <tr>
+            <th>#</th><th>方法</th><th>地区</th><th>HTTP</th><th>code</th>
+            <th>msg</th><th>数据组</th><th>data 指纹</th><th>x-ab-side</th><th>耗时</th>
+          </tr>
+        </thead>
+        <tbody id="mx-body"></tbody>
+      </table>
+      <div class="hint">指纹相同 = 服务端返回的 <code>data</code> 完全一致（同一面）。组号按首次出现顺序标 A/B/C…</div>
+    </div>
+  </div>
+</section>
+
+<script>
+/* ═══════════════════════════════════════════════════════════
+   常量与小工具
+   ═══════════════════════════════════════════════════════════ */
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const TE = new TextEncoder();
+const TD = new TextDecoder();
+
+const LS_KEY = 'apptester.v1';
+const REGION_QUICK = ['CN', 'HK', 'TW', 'US', 'JP', 'SG', 'KR', 'GB'];
+const TZ_QUICK = ['Asia/Shanghai', 'Asia/Hong_Kong', 'Asia/Taipei', 'Asia/Tokyo', 'Asia/Seoul',
+  'Asia/Singapore', 'UTC', 'America/New_York', 'America/Los_Angeles', 'Europe/London'];
+const BODY_METHODS = ['POST', 'PUT', 'PATCH'];
+
+function b64enc(bytes) {
+  let s = '';
+  const CH = 0x8000;
+  for (let i = 0; i < bytes.length; i += CH) s += String.fromCharCode.apply(null, bytes.subarray(i, i + CH));
+  return btoa(s);
+}
+function b64dec(str) {
+  let s = String(str || '').replace(/-/g, '+').replace(/_/g, '/').replace(/\s/g, '');
+  const pad = s.length % 4;
+  if (pad) s += '='.repeat(4 - pad);
+  const bin = atob(s);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+function tryB64(str) { try { const b = b64dec(str); return b.length ? b : null; } catch { return null; } }
+function hexToBytes(hex) {
+  const out = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.substr(i * 2, 2), 16);
+  return out;
+}
+function bytesToHex(bytes) { return [...bytes].map((b) => b.toString(16).padStart(2, '0')).join(''); }
+function fitBytes(str, len) {
+  const raw = TE.encode(String(str ?? ''));
+  const out = new Uint8Array(len);
+  if (!raw.length) return out;
+  for (let i = 0; i < len; i++) out[i] = raw[i % raw.length];
+  return out;
+}
+/* 与服务端 src/crypto.js 完全一致的 Key / IV 解析 */
+function keyBytes(str) {
+  const s = String(str ?? '').trim();
+  if (/^[0-9a-fA-F]+$/.test(s) && [32, 48, 64].includes(s.length)) return hexToBytes(s);
+  const b = tryB64(s);
+  if (b && [16, 24, 32].includes(b.length)) return b;
+  return fitBytes(s, 32);
+}
+function ivBytes(str) {
+  const s = String(str ?? '').trim();
+  if (/^[0-9a-fA-F]+$/.test(s) && s.length === 32) return hexToBytes(s);
+  const b = tryB64(s);
+  if (b && b.length === 16) return b;
+  return fitBytes(s, 16);
+}
+async function aesEncrypt(plain, key, iv) {
+  const k = await crypto.subtle.importKey('raw', keyBytes(key), { name: 'AES-CBC' }, false, ['encrypt']);
+  const ct = await crypto.subtle.encrypt({ name: 'AES-CBC', iv: ivBytes(iv) }, k, TE.encode(String(plain)));
+  return b64enc(new Uint8Array(ct));
+}
+async function aesDecrypt(cipher, key, iv) {
+  const k = await crypto.subtle.importKey('raw', keyBytes(key), { name: 'AES-CBC' }, false, ['decrypt']);
+  const pt = await crypto.subtle.decrypt({ name: 'AES-CBC', iv: ivBytes(iv) }, k, b64dec(String(cipher)));
+  return TD.decode(pt);
+}
+async function encryptPayload(obj, type, key, iv) {
+  const json = JSON.stringify(obj);
+  if (type === 'base64') return b64enc(TE.encode(json));
+  if (type === 'aes') return aesEncrypt(json, key, iv);
+  return obj;
+}
+async function decryptPayload(cipher, type, key, iv) {
+  const raw = String(cipher ?? '');
+  if (type === 'base64') return JSON.parse(TD.decode(b64dec(raw)));
+  if (type === 'aes') return JSON.parse(await aesDecrypt(raw, key, iv));
+  return JSON.parse(raw);
+}
+function randomHex(nBytes) {
+  return bytesToHex(crypto.getRandomValues(new Uint8Array(nBytes)));
+}
+function fingerprint(str) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+  return h.toString(16).padStart(8, '0');
+}
+function statusClass(s) { return s >= 500 ? 'err' : s === 200 ? 'ok' : 'warn'; }
+function fmtBytes(n) { return n < 1024 ? `${n} B` : `${(n / 1024).toFixed(1)} KB`; }
+function pretty(text) {
+  try { return JSON.stringify(JSON.parse(text), null, 2); } catch { return text; }
+}
+function shellQuote(s) { return `'${String(s).replace(/'/g, `'\\''`)}'`; }
+function nowClock() {
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, '0');
+  return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   状态
+   ═══════════════════════════════════════════════════════════ */
+const DEFAULTS = () => ({
+  url: '',
+  method: 'GET',
+  params: [{ k: '', v: '', t: 'string', req: false }],
+  regionName: 'region',
+  region: '',
+  regionIn: { query: true, body: true, header: false },
+  tzName: 'timezone',
+  tz: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Shanghai',
+  tzOn: false,
+  tzIn: { query: false, body: true },
+  enc: 'none',
+  key: '',
+  iv: '',
+  headers: [],
+  contentType: 'json',
+  rawOn: false,
+  rawBody: '',
+  timeout: 15000,
+  channel: 'auto',
+});
+
+const state = {
+  cfg: DEFAULTS(),
+  history: [],
+  proxyReady: false,
+  last: null,      // { req, res }
+  sending: false,
+};
+
+function save() {
+  try {
+    localStorage.setItem(LS_KEY, JSON.stringify({ cfg: state.cfg, history: state.history.slice(0, 30) }));
+  } catch { /* 无痕模式忽略 */ }
+}
+function load() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(LS_KEY) || 'null');
+    if (!raw) return;
+    state.cfg = { ...DEFAULTS(), ...(raw.cfg || {}) };
+    state.cfg.regionIn = { query: true, body: true, header: false, ...(raw.cfg?.regionIn || {}) };
+    state.cfg.tzIn = { query: false, body: true, ...(raw.cfg?.tzIn || {}) };
+    state.history = Array.isArray(raw.history) ? raw.history.slice(0, 30) : [];
+    // 旧版本是「Host + 接口名」两栏，拼成完整地址
+    if (!state.cfg.url && raw.cfg && (raw.cfg.host || raw.cfg.endpoint)) {
+      const host = String(raw.cfg.host || '').trim().replace(/\/+$/, '');
+      const ep = String(raw.cfg.endpoint || '').trim().replace(/^\/+/, '');
+      state.cfg.url = host ? `${host}/${ep}` : '';
+    }
+  } catch { /* 旧版本数据直接忽略 */ }
+}
+
+/* ═══════════════════════════════════════════════════════════
+   渲染
+   ═══════════════════════════════════════════════════════════ */
+function renderParams() {
+  const box = $('#params');
+  box.innerHTML = '';
+  state.cfg.params.forEach((row, i) => {
+    const div = document.createElement('div');
+    div.className = 'prow';
+    div.dataset.i = String(i);
+    div.innerHTML =
+      `<input type="text" class="pk" placeholder="参数名" spellcheck="false" value="${escapeAttr(row.k)}">` +
+      `<input type="text" class="pv" placeholder="值（可留空）" spellcheck="false" value="${escapeAttr(row.v)}">` +
+      `<select class="pt">${['string', 'number', 'boolean', 'json'].map((t) =>
+        `<option value="${t}"${row.t === t ? ' selected' : ''}>${t}</option>`).join('')}</select>` +
+      `<button class="icon-btn del" title="删除">✕</button>`;
+    box.appendChild(div);
+  });
+  updateParamNote();
+}
+function escapeAttr(s) {
+  return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function updateParamNote() {
+  const rows = state.cfg.params.filter((p) => String(p.k || '').trim());
+  const bodyLike = BODY_METHODS.includes(state.cfg.method);
+  $('#param-note').textContent = rows.length ? `${rows.length} 个参数` : '';
+
+  const el = $('#param-where');
+  if (!el) return;
+  if (!rows.length) { el.textContent = ''; return; }
+  if (bodyLike) {
+    const plain = collectParams(state.cfg);
+    const text = JSON.stringify(plain);
+    el.innerHTML = `<span class="mono-dim">请求体参数（明文）：</span><code>${escapeAttr(text.length > 140 ? text.slice(0, 140) + '…' : text)}</code>`;
+  } else {
+    const q = new URLSearchParams();
+    for (const [k, v] of Object.entries(collectParams(state.cfg))) {
+      if (v === '' || v === undefined || v === null) continue;
+      q.append(k, typeof v === 'string' ? v : JSON.stringify(v));
+    }
+    if (state.cfg.region && state.cfg.regionIn.query) {
+      q.append((state.cfg.regionName || 'region').trim() || 'region', state.cfg.region);
+    }
+    if (state.cfg.tzOn && state.cfg.tz && state.cfg.tzIn.query) {
+      q.append((state.cfg.tzName || 'timezone').trim() || 'timezone', state.cfg.tz);
+    }
+    const qs = q.toString();
+    el.innerHTML = `<span class="mono-dim">拼进 query：</span><code>${qs ? '?' + escapeAttr(qs) : '（空）'}</code>`;
+  }
+}
+
+function renderHeaders() {
+  const box = $('#headers');
+  box.innerHTML = '';
+  if (!state.cfg.headers.length) {
+    const d = document.createElement('div');
+    d.className = 'empty-mini';
+    d.textContent = '没有自定义请求头（默认只带 content-type）。';
+    box.appendChild(d);
+    return;
+  }
+  state.cfg.headers.forEach((row, i) => {
+    const div = document.createElement('div');
+    div.className = 'hrow';
+    div.dataset.i = String(i);
+    div.innerHTML =
+      `<input type="text" class="hk" placeholder="User-Agent" spellcheck="false" value="${escapeAttr(row.k)}">` +
+      `<input type="text" class="hv" placeholder="值" spellcheck="false" value="${escapeAttr(row.v)}">` +
+      `<button class="icon-btn del" title="删除">✕</button>`;
+    box.appendChild(div);
+  });
+}
+
+function renderRegionChips() {
+  const box = $('#region-chips');
+  box.innerHTML = '';
+  REGION_QUICK.forEach((r) => {
+    const b = document.createElement('button');
+    b.className = 'chip' + (state.cfg.region === r ? ' on' : '');
+    b.dataset.r = r;
+    b.textContent = r;
+    box.appendChild(b);
+  });
+}
+
+function renderTz() {
+  const sel = $('#f-tz');
+  let list = TZ_QUICK.slice();
+  try {
+    const all = Intl.supportedValuesOf ? Intl.supportedValuesOf('timeZone') : [];
+    for (const z of all) if (!list.includes(z)) list.push(z);
+  } catch { /* 老浏览器只有常用列表 */ }
+  if (state.cfg.tz && !list.includes(state.cfg.tz)) list.unshift(state.cfg.tz);
+  sel.innerHTML = list.map((z) => `<option value="${z}"${z === state.cfg.tz ? ' selected' : ''}>${z}</option>`).join('');
+}
+
+/** 用户只填完整地址；没写协议时按 https 补 */
+function normalizeUrl(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  return /^[a-z][a-z0-9+.-]*:\/\//i.test(s) ? s : 'https://' + s;
+}
+
+function baseUrl(cfg = state.cfg) {
+  return normalizeUrl(cfg.url);
+}
+
+/** 参数 / 地区 / 时区注入后的最终地址（只算 query，不同步加密） */
+function previewFinalUrl() {
+  const cfg = state.cfg;
+  let url;
+  try { url = new URL(baseUrl(cfg)); } catch { return { ok: false, url: '' }; }
+  if (!BODY_METHODS.includes(cfg.method)) {
+    for (const [k, v] of Object.entries(collectParams(cfg))) {
+      if (v === '' || v === undefined || v === null) continue;
+      if (url.searchParams.has(k)) continue;
+      url.searchParams.set(k, typeof v === 'string' ? v : JSON.stringify(v));
+    }
+  }
+  if (cfg.region && cfg.regionIn.query) {
+    url.searchParams.set((cfg.regionName || 'region').trim() || 'region', cfg.region);
+  }
+  if (cfg.tzOn && cfg.tz && cfg.tzIn.query) {
+    url.searchParams.set((cfg.tzName || 'timezone').trim() || 'timezone', cfg.tz);
+  }
+  return { ok: true, url: url.toString() };
+}
+
+function updateUrlPreview() {
+  const box = $('#url-preview');
+  updateParamNote();
+  if (!baseUrl()) { box.innerHTML = '<span class="mono-dim">（填完整接口地址后显示）</span>'; return; }
+  const p = previewFinalUrl();
+  box.innerHTML = p.ok
+    ? `<b>${escapeAttr(state.cfg.method)}</b> ${escapeAttr(p.url)}`
+    : '<span class="mono-dim" style="color:var(--err)">地址无效：需要形如 https://host/path</span>';
+}
+
+function updateMethodHint() {
+  const m = state.cfg.method;
+  const cfgMethod = BODY_METHODS.includes(m) ? 'POST' : 'GET';
+  let text = '';
+  if (m === 'OPTIONS') text = 'OPTIONS 在公开接口入口返回 204 + CORS 头（预检），不校验接口是否存在。';
+  else if (m === 'HEAD') text = 'HEAD 只有配置为 GET 的接口接受；返回无 body。';
+  else if (m === 'PUT' || m === 'PATCH') text = 'PUT / PATCH 只有配置为 POST 的接口接受，否则 405。';
+  else if (m === 'DELETE') text = 'DELETE 不在白名单里，任何接口都会 405 —— 适合验证方法拦截。';
+  else text = `配置为 ${cfgMethod} 的接口接受此方法；换成 ${cfgMethod === 'GET' ? 'POST' : 'GET'} 可以看到 405。`;
+  $('#method-hint').innerHTML = text;
+  updateParamNote();
+}
+
+function updateEncHint() {
+  const reqEl = $('#enc-req-hint');
+  const resEl = $('#enc-res-hint');
+  if (!reqEl || !resEl) return;
+  const bodyLike = BODY_METHODS.includes(state.cfg.method);
+  const on = state.cfg.enc !== 'none';
+  const kind = state.cfg.enc === 'aes' ? 'AES-CBC' : 'Base64';
+
+  reqEl.innerHTML = bodyLike
+    ? (on
+        ? `把参数整体按 <code>${kind}</code> 加密，请求体变成 <code>{"data":"&lt;密文&gt;"}</code>，服务端先解密再校验参数。`
+        : '类型为 <code>none</code> 时参数按明文 JSON（或表单）发出，不做加密。')
+    : `当前方法不带请求体 —— 请求侧<b style="background:none;padding:0;color:#ffc9a3">不加密</b>（服务端的解密分支只在 POST / PUT / PATCH 生效）。`;
+
+  resEl.innerHTML = on
+    ? (state.cfg.key
+        ? `响应里的 <code>data</code> 若是密文，用同一组 Key / IV 自动解密，并在「响应体」上方单独展示一份明文；原文照样保留。`
+        : '响应要自动解密需要填 Key（只选类型不填 Key 时，页面只显示原始密文，不做解密）。')
+    : '类型为 <code>none</code> 时不做解密：响应 <code>data</code> 原样显示（此时可以看服务端返回的是否本来就是密文）。';
+}
+
+function renderAll() {
+  const c = state.cfg;
+  $('#f-url').value = c.url;
+  $$('#f-method button').forEach((b) => b.classList.toggle('on', b.dataset.m === c.method));
+  $('#f-other').value = BODY_METHODS.concat(['GET', 'HEAD']).includes(c.method) ? '' : c.method;
+  $('#f-region').value = c.region;
+  $('#f-region-name').value = c.regionName;
+  $('#rin-query').checked = !!c.regionIn.query;
+  $('#rin-body').checked = !!c.regionIn.body;
+  $('#rin-header').checked = !!c.regionIn.header;
+  $('#f-tz-name').value = c.tzName;
+  $('#f-tz-on').checked = !!c.tzOn;
+  $('#tzin-query').checked = !!c.tzIn.query;
+  $('#tzin-body').checked = !!c.tzIn.body;
+  $('#f-enc').value = c.enc;
+  $('#f-key').value = c.key;
+  $('#f-iv').value = c.iv;
+  $('#f-content-type').value = c.contentType;
+  $('#f-raw-on').checked = !!c.rawOn;
+  $('#f-raw-body').style.display = c.rawOn ? '' : 'none';
+  $('#f-raw-body').value = c.rawBody;
+  $('#f-timeout').value = c.timeout;
+  $('#f-channel').value = c.channel;
+  $('#enc-box').style.display = c.enc === 'none' ? 'none' : '';
+  renderParams();
+  renderHeaders();
+  renderRegionChips();
+  renderTz();
+  updateUrlPreview();
+  updateMethodHint();
+  updateEncHint();
+  renderHistory();
+  refreshChannelDot();
+}
+
+function renderHistory() {
+  const ul = $('#hist');
+  ul.innerHTML = '';
+  $('#hist-empty').style.display = state.history.length ? 'none' : '';
+  state.history.forEach((h, i) => {
+    const li = document.createElement('li');
+    li.dataset.i = String(i);
+    li.innerHTML = `<span class="m">${escapeAttr(h.method)}</span>` +
+      `<span class="e">${escapeAttr(h.label)}</span>` +
+      `<span class="s ${statusClass(h.status)}">${h.status} · ${h.ms}ms</span>`;
+    ul.appendChild(li);
+  });
+}
+
+/* ═══════════════════════════════════════════════════════════
+   组包
+   ═══════════════════════════════════════════════════════════ */
+function collectParams(cfg) {
+  const out = {};
+  for (const row of cfg.params) {
+    const k = String(row.k || '').trim();
+    if (!k) continue;
+    const v = row.v;
+    if (row.t === 'number') {
+      const n = Number(v);
+      out[k] = v === '' ? '' : (Number.isFinite(n) ? n : v);
+    }
+    else if (row.t === 'boolean') out[k] = !(v === 'false' || v === '0' || v === '' || v === 'false');
+    else if (row.t === 'json') { try { out[k] = JSON.parse(v); } catch { out[k] = v; } }
+    else out[k] = v;
+  }
+  return out;
+}
+
+async function buildRequest(over = {}) {
+  const cfg = {
+    ...state.cfg,
+    ...over,
+    regionIn: { ...state.cfg.regionIn, ...(over.regionIn || {}) },
+    tzIn: { ...state.cfg.tzIn, ...(over.tzIn || {}) },
+  };
+  if (over.region !== undefined) cfg.region = over.region;
+  const method = String(cfg.method || 'GET').toUpperCase();
+  const bodyLike = BODY_METHODS.includes(method);
+  const rawUrl = baseUrl(cfg);
+  if (!rawUrl) throw new Error('先填完整接口地址');
+  let url;
+  try { url = new URL(rawUrl); } catch { throw new Error('接口地址无效：需要形如 https://host/path'); }
+  const params = collectParams(cfg);
+  const headers = {};
+  for (const h of cfg.headers || []) {
+    const k = String(h.k || '').trim();
+    if (k) headers[k] = String(h.v ?? '');
+  }
+
+  // 空值不发：服务端本来就把 '' 视作「未提供」（走默认值 / 报缺必填），发不发等价
+  const plain = {};
+  for (const [k, v] of Object.entries(params)) {
+    if (v === '' || v === undefined || v === null) continue;
+    plain[k] = v;
+  }
+
+  // 地区 / 时区：按勾选的位置注入
+  if (cfg.region) {
+    const name = (cfg.regionName || 'region').trim() || 'region';
+    if (cfg.regionIn.query) url.searchParams.set(name, cfg.region);
+    if (cfg.regionIn.body && bodyLike) plain[name] = cfg.region;
+    if (cfg.regionIn.header) headers['x-region'] = cfg.region;
+  }
+  if (cfg.tzOn && cfg.tz) {
+    const name = (cfg.tzName || 'timezone').trim() || 'timezone';
+    if (cfg.tzIn.query) url.searchParams.set(name, cfg.tz);
+    if (cfg.tzIn.body && bodyLike) plain[name] = cfg.tz;
+  }
+
+  // GET / HEAD / DELETE / OPTIONS：参数进 query
+  if (!bodyLike) {
+    for (const [k, v] of Object.entries(plain)) {
+      if (url.searchParams.has(k)) continue;
+      url.searchParams.set(k, typeof v === 'string' ? v : JSON.stringify(v));
+    }
+  }
+
+  let body = '';
+  let cipherPreview = '';
+  if (bodyLike) {
+    if (cfg.rawOn) {
+      body = cfg.rawBody;
+      headers['content-type'] = headers['content-type'] || 'application/json';
+    } else if (cfg.enc !== 'none') {
+      const cipher = await encryptPayload(plain, cfg.enc, cfg.key, cfg.iv);
+      cipherPreview = String(cipher);
+      body = JSON.stringify({ data: cipher });
+      headers['content-type'] = 'application/json';
+    } else if (cfg.contentType === 'form') {
+      body = new URLSearchParams(Object.entries(plain).map(([k, v]) => [k, typeof v === 'string' ? v : JSON.stringify(v)])).toString();
+      headers['content-type'] = 'application/x-www-form-urlencoded';
+    } else {
+      body = JSON.stringify(plain);
+      headers['content-type'] = 'application/json';
+    }
+  }
+
+  return { method, url: url.toString(), headers, body, plain, cipherPreview, cfg };
+}
+
+function toCurl(req) {
+  const lines = [`curl -sS -i -X ${req.method} ${shellQuote(req.url)}`];
+  for (const [k, v] of Object.entries(req.headers)) lines.push(`  -H ${shellQuote(`${k}: ${v}`)}`);
+  if (req.body) lines.push(`  --data-raw ${shellQuote(req.body)}`);
+  return lines.join(' \\\n');
+}
+
+/* ═══════════════════════════════════════════════════════════
+   发送
+   ═══════════════════════════════════════════════════════════ */
+function effectiveChannel() {
+  if (state.cfg.channel === 'proxy') return 'proxy';
+  if (state.cfg.channel === 'direct') return 'direct';
+  return state.proxyReady ? 'proxy' : 'direct';
+}
+
+async function refreshChannelDot() {
+  const dot = $('#chan-dot');
+  const eff = effectiveChannel();
+  if (state.cfg.channel === 'proxy' && !state.proxyReady) {
+    dot.className = 'tag bad';
+    dot.textContent = '代理不可用';
+    dot.title = '用 file:// 直接打开时没有本地代理，请运行 npm run tester';
+  } else if (eff === 'proxy') {
+    dot.className = 'tag ok';
+    dot.textContent = '本地代理';
+    dot.title = '经 scripts/serve-tester.mjs 转发，能读全部响应头、可自定义 User-Agent';
+  } else {
+    dot.className = 'tag';
+    dot.textContent = '浏览器直连';
+    dot.title = '受 CORS 限制：读不到 x-ab-side 等自定义响应头，也改不了 User-Agent';
+  }
+}
+
+async function detectProxy() {
+  if (location.protocol !== 'file:') {
+    try {
+      const r = await fetch('./__ping', { cache: 'no-store' });
+      const j = await r.json();
+      state.proxyReady = !!j.proxy;
+    } catch { state.proxyReady = false; }
+  }
+  // 线上（Worker 发页面）没有本地代理，把这个选项禁掉，避免选了直接报错
+  const opt = $('#f-channel option[value="proxy"]');
+  if (opt) {
+    opt.disabled = !state.proxyReady;
+    opt.textContent = state.proxyReady
+      ? '本地代理（全量响应头 / 自定义 UA）'
+      : '本地代理（需先 npm run tester）';
+  }
+}
+
+async function perform(over = {}) {
+  const req = await buildRequest(over);
+  const channel = effectiveChannel();
+  const timeout = Number(req.cfg.timeout) || 15000;
+  const t0 = performance.now();
+  let status = 0, statusText = '', headers = {}, text = '';
+
+  if (channel === 'proxy') {
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), timeout + 2000);
+    try {
+      const r = await fetch('./__proxy', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ url: req.url, method: req.method, headers: req.headers, body: req.body, timeout }),
+        signal: ac.signal,
+      });
+      const j = await r.json();
+      if (!j.ok) throw new Error(j.error || '本地代理转发失败');
+      status = j.status; statusText = j.statusText || ''; headers = j.headers || {}; text = j.body || '';
+    } finally { clearTimeout(timer); }
+  } else {
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), timeout);
+    try {
+      const init = { method: req.method, headers: req.headers, signal: ac.signal, cache: 'no-store', mode: 'cors' };
+      if (req.body && !['GET', 'HEAD'].includes(req.method)) init.body = req.body;
+      const r = await fetch(req.url, init);
+      status = r.status; statusText = r.statusText;
+      r.headers.forEach((v, k) => { headers[k] = v; });
+      text = await r.text();
+    } finally { clearTimeout(timer); }
+  }
+
+  const ms = Math.round(performance.now() - t0);
+  let json = null;
+  try { json = JSON.parse(text); } catch { json = null; }
+
+  let decrypted = null, decErr = '';
+  if (json && typeof json.data === 'string' && req.cfg.enc !== 'none' && req.cfg.key) {
+    try { decrypted = await decryptPayload(json.data, req.cfg.enc, req.cfg.key, req.cfg.iv); }
+    catch (e) { decErr = e.message || '解密失败'; }
+  }
+
+  const fpSource = json ? JSON.stringify(json.data ?? json) : text.slice(0, 400);
+  return { req, channel, status, statusText, headers, text, json, decrypted, decErr, ms, fp: fingerprint(fpSource), size: new Blob([text]).size };
+}
+
+function faceFromHeaders(headers) {
+  const side = headers['x-ab-side'] || headers['x-app-side'] || '';
+  const reason = headers['x-ab-reason'] || '';
+  return side ? { side: side.toUpperCase(), reason } : null;
+}
+
+/* ── 渲染结果 ── */
+function renderResult(r) {
+  $('#res-empty').hidden = true;
+  $('#res-card').hidden = false;
+
+  const st = r.status || 0;
+  const cls = statusClass(st);
+  const badge = $('#res-status');
+  badge.className = `pill ${cls}`;
+  badge.textContent = statusTextOf(st, r.statusText);
+
+  const face = faceFromHeaders(r.headers);
+  const faceEl = $('#res-face');
+  if (face) { faceEl.hidden = false; faceEl.textContent = `面 ${face.side}` + (face.reason ? ` · ${face.reason}` : ''); }
+  else if (r.json && r.json.data !== undefined) { faceEl.hidden = false; faceEl.textContent = `数据指纹 ${r.fp}`; }
+  else faceEl.hidden = true;
+
+  $('#res-ms').textContent = r.ms;
+  $('#res-size').textContent = fmtBytes(r.size);
+  $('#res-method').textContent = `${r.req.method} · ${r.channel === 'proxy' ? '代理' : '直连'}`;
+
+  // 业务码
+  const biz = $('#res-biz');
+  if (r.json && typeof r.json === 'object') {
+    const parts = [];
+    if (r.json.code !== undefined) parts.push(`<span class="k">code</span> <span class="v">${escapeAttr(r.json.code)}</span>`);
+    if (r.json.msg !== undefined) parts.push(`<span class="k">msg</span> <span class="msg">${escapeAttr(r.json.msg)}</span>`);
+    if (r.json.data !== undefined && typeof r.json.data !== 'object') {
+      parts.push(`<span class="k">data</span> <span class="v">${escapeAttr(String(r.json.data).slice(0, 80))}${String(r.json.data).length > 80 ? '…' : ''}</span>`);
+    }
+    biz.innerHTML = parts.join(' &nbsp;·&nbsp; ') || '<span class="mono-dim">（响应不是 {code,data} 结构）</span>';
+  } else {
+    biz.innerHTML = r.text ? '<span class="mono-dim">（响应不是 JSON）</span>' : '<span class="mono-dim">（空响应体）</span>';
+  }
+
+  // 标签
+  const tags = [];
+  if (st === 200) tags.push('<span class="tag ok">200 正常</span>');
+  if (st === 400) tags.push('<span class="tag bad">400 参数/解密问题</span>');
+  if (st === 405) tags.push('<span class="tag bad">405 方法不匹配</span>');
+  if (st === 404) tags.push('<span class="tag bad">404 接口不存在</span>');
+  if (st === 500) tags.push('<span class="tag bad">500 返回值加密失败</span>');
+  if (st === 0) tags.push('<span class="tag bad">请求未完成</span>');
+  if (r.req.cfg.enc !== 'none') tags.push(`<span class="tag">请求 ${r.req.cfg.enc} 加密</span>`);
+  if (r.decrypted) tags.push('<span class="tag ok">响应 data 已解密</span>');
+  if (r.decErr) tags.push(`<span class="tag bad">解密失败：${escapeAttr(r.decErr)}</span>`);
+  if (r.headers['allow']) tags.push(`<span class="tag">allow: ${escapeAttr(r.headers['allow'])}</span>`);
+  $('#res-tags').innerHTML = tags.join('');
+
+  // 响应体
+  $('#res-body-pre').textContent = r.text ? pretty(r.text) : '（空）';
+  const dec = $('#res-dec');
+  if (r.decrypted) {
+    dec.style.display = '';
+    $('#res-dec-pre').textContent = pretty(JSON.stringify(r.decrypted, null, 2));
+  } else dec.style.display = 'none';
+
+  // 响应头
+  const rows = Object.entries(r.headers).sort(([a], [b]) => a.localeCompare(b));
+  $('#res-hcount').textContent = `(${rows.length})`;
+  const directNote = r.channel === 'direct'
+    ? '<tr><td colspan="2" class="mono-dim">直连模式只能读到 CORS 暴露的头（content-type / cache-control 等），' +
+      'x-ab-side、x-ab-reason、allow 这类自定义头读不到 —— 切「本地代理」即可看全部。</td></tr>'
+    : '';
+  $('#res-headers').innerHTML = (rows.length
+    ? rows.map(([k, v]) => `<tr><td>${escapeAttr(k)}</td><td>${escapeAttr(Array.isArray(v) ? v.join(', ') : v)}</td></tr>`).join('')
+    : '<tr><td colspan="2" class="mono-dim">响应没有可读的响应头。</td></tr>') + directNote;
+
+  // 请求详情
+  $('#res-req-pre').textContent = requestDump(r.req, r.channel);
+
+  // 结果标签页回到「响应体」
+  switchTab('body');
+}
+
+function statusTextOf(st, s) {
+  if (!st) return '未完成';
+  return `${st}${s ? ' ' + s : ''}`;
+}
+function requestDump(req, channel) {
+  const lines = [
+    `# 通道：${channel === 'proxy' ? '本地代理' : '浏览器直连'}`,
+    `${req.method} ${req.url}`,
+    '',
+    ...Object.entries(req.headers).map(([k, v]) => `${k}: ${v}`),
+  ];
+  if (req.body) lines.push('', req.cipherPreview ? `# 明文：${JSON.stringify(req.plain)}` : '', req.body);
+  return lines.join('\n');
+}
+function switchTab(name) {
+  $$('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === name));
+  $$('.pane').forEach((p) => p.classList.toggle('on', p.dataset.pane === name));
+}
+
+/* ═══════════════════════════════════════════════════════════
+   历史
+   ═══════════════════════════════════════════════════════════ */
+function pushHistory(r) {
+  const label = `${r.req.url.replace(/^https?:\/\//, '').slice(0, 70)}`;
+  const item = {
+    ts: Date.now(), time: nowClock(), method: r.req.method, label,
+    status: r.status, ms: r.ms, code: r.json?.code ?? '',
+    snapshot: {
+      url: r.req.cfg.url, method: r.req.cfg.method, region: r.req.cfg.region,
+    },
+  };
+  state.history.unshift(item);
+  state.history = state.history.slice(0, 30);
+  save();
+  renderHistory();
+  // 地址下拉候选
+  const names = [...new Set(state.history.map((h) => h.snapshot.url).filter(Boolean))].slice(0, 12);
+  $('#url-list').innerHTML = names.map((n) => `<option value="${escapeAttr(n)}">`).join('');
+}
+
+/* ═══════════════════════════════════════════════════════════
+   条件矩阵
+   ═══════════════════════════════════════════════════════════ */
+async function runMatrix() {
+  const btn = $('#btn-matrix');
+  const status = $('#mx-status');
+  const regions = $('#mx-regions').value.split(/[,，\s]+/).map((s) => s.trim()).filter(Boolean);
+  const methods = $$('#mx-methods input:checked').map((i) => i.value);
+  if (!state.cfg.url) { status.textContent = '先填完整接口地址。'; return; }
+  if (!methods.length) { status.textContent = '至少选一个方法。'; return; }
+
+  const combos = [];
+  for (const m of methods) for (const r of (regions.length ? regions : [''])) combos.push({ method: m, region: r });
+
+  btn.disabled = true;
+  $('#mx-wrap').style.display = '';
+  const body = $('#mx-body');
+  body.innerHTML = '';
+  const groups = new Map();
+  const rows = [];
+
+  for (let i = 0; i < combos.length; i++) {
+    const c = combos[i];
+    status.textContent = `跑 ${i + 1}/${combos.length} …`;
+    let out;
+    try {
+      out = await perform({ method: c.method, region: c.region });
+    } catch (e) {
+      out = { status: 0, ms: 0, json: null, text: '', fp: '—', err: e.message, req: { method: c.method } };
+    }
+    let grp = '—';
+    if (out.fp && out.fp !== '—') {
+      if (!groups.has(out.fp)) groups.set(out.fp, String.fromCharCode(65 + groups.size));
+      grp = groups.get(out.fp);
+    }
+    const face = out.headers ? faceFromHeaders(out.headers) : null;
+    rows.push({ c, out, grp });
+    const tr = document.createElement('tr');
+    tr.innerHTML =
+      `<td class="mono-dim">${i + 1}</td>` +
+      `<td class="mono">${escapeAttr(c.method)}</td>` +
+      `<td class="mono">${escapeAttr(c.region || '—')}</td>` +
+      `<td class="mono">${out.status || 'ERR'}</td>` +
+      `<td class="mono">${escapeAttr(out.json?.code ?? '—')}</td>` +
+      `<td>${escapeAttr(out.json?.msg ?? out.err ?? '')}</td>` +
+      `<td><span class="grp g${(grp.charCodeAt(0) - 64) || 1}">${grp}</span></td>` +
+      `<td class="mono">${escapeAttr(out.fp)}</td>` +
+      `<td class="mono">${escapeAttr(face ? face.side : '—')}</td>` +
+      `<td class="mono-dim">${out.ms}ms</td>`;
+    body.appendChild(tr);
+    await sleep(60);
+  }
+
+  btn.disabled = false;
+  status.textContent = `完成 ${rows.length} 组 · 数据组 ${groups.size} 个`;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   事件绑定
+   ═══════════════════════════════════════════════════════════ */
+function bind() {
+  /* 目标 */
+  $('#f-url').addEventListener('input', (e) => {
+    state.cfg.url = e.target.value;
+    const errEl = $('#send-err');
+    if (errEl.textContent) errEl.textContent = '';
+    save(); updateUrlPreview();
+  });
+
+  $('#f-method').addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    state.cfg.method = b.dataset.m;
+    $('#f-other').value = '';
+    save(); renderAll();
+  });
+  $('#f-other').addEventListener('change', (e) => {
+    if (!e.target.value) return;
+    state.cfg.method = e.target.value;
+    save(); renderAll();
+  });
+  $('#btn-copy-url').addEventListener('click', async () => {
+    const p = previewFinalUrl();
+    await copy(p.ok ? p.url : baseUrl());
+    $('#btn-copy-url').textContent = '已复制';
+    setTimeout(() => { $('#btn-copy-url').textContent = '复制'; }, 1200);
+  });
+
+  /* 参数 */
+  $('#params').addEventListener('input', (e) => {
+    const row = e.target.closest('.prow'); if (!row) return;
+    const p = state.cfg.params[Number(row.dataset.i)];
+    if (!p) return;
+    if (e.target.classList.contains('pk')) p.k = e.target.value;
+    else if (e.target.classList.contains('pv')) p.v = e.target.value;
+    save(); updateParamNote(); updateUrlPreview();
+  });
+  $('#params').addEventListener('change', (e) => {
+    if (!e.target.classList.contains('pt')) return;
+    const row = e.target.closest('.prow');
+    const p = state.cfg.params[Number(row.dataset.i)];
+    if (p) { p.t = e.target.value; save(); updateUrlPreview(); }
+  });
+  $('#params').addEventListener('click', (e) => {
+    if (!e.target.classList.contains('del')) return;
+    const row = e.target.closest('.prow');
+    const i = Number(row.dataset.i);
+    state.cfg.params.splice(i, 1);
+    if (!state.cfg.params.length) state.cfg.params.push({ k: '', v: '', t: 'string', req: false });
+    save(); renderParams(); updateUrlPreview();
+  });
+  $('#btn-add-param').addEventListener('click', () => {
+    state.cfg.params.push({ k: '', v: '', t: 'string', req: false });
+    save(); renderParams(); updateUrlPreview();
+    const rows = $$('#params .prow');
+    rows[rows.length - 1].querySelector('.pk').focus();
+  });
+  $('#btn-toggle-import').addEventListener('click', () => {
+    const box = $('#import-box');
+    box.style.display = box.style.display === 'none' ? '' : 'none';
+    if (box.style.display === '') $('#import-text').focus();
+  });
+  $('#btn-import-cancel').addEventListener('click', () => {
+    $('#import-box').style.display = 'none';
+    $('#import-err').textContent = '';
+  });
+  $('#btn-import').addEventListener('click', () => {
+    const errEl = $('#import-err');
+    errEl.textContent = '';
+    try {
+      const parsed = JSON.parse($('#import-text').value);
+      let rows = [];
+      if (Array.isArray(parsed)) {
+        rows = parsed.map((d) => ({
+          k: String(d?.name ?? ''), v: d?.default === undefined ? '' : String(d.default),
+          t: ['string', 'number', 'boolean', 'json'].includes(d?.type) ? d.type : 'string',
+          req: !!d?.required,
+        }));
+      } else if (parsed && typeof parsed === 'object') {
+        rows = Object.entries(parsed).map(([k, v]) => ({
+          k,
+          v: typeof v === 'string' ? v : JSON.stringify(v),
+          t: typeof v === 'number' ? 'number' : typeof v === 'boolean' ? 'boolean' : typeof v === 'object' ? 'json' : 'string',
+          req: false,
+        }));
+      } else throw new Error('需要 JSON 对象或参数数组');
+      if (!rows.length) throw new Error('没有解析到任何参数');
+      state.cfg.params = rows;
+      save(); renderParams(); updateUrlPreview();
+      $('#import-box').style.display = 'none';
+    } catch (e) { errEl.textContent = e.message; }
+  });
+
+  /* 地区 */
+  $('#f-region').addEventListener('input', (e) => {
+    state.cfg.region = e.target.value.toUpperCase(); save(); renderRegionChips(); updateUrlPreview();
+  });
+  $('#f-region-name').addEventListener('input', (e) => { state.cfg.regionName = e.target.value; save(); });
+  $('#region-chips').addEventListener('click', (e) => {
+    const b = e.target.closest('.chip'); if (!b) return;
+    state.cfg.region = state.cfg.region === b.dataset.r ? '' : b.dataset.r;
+    $('#f-region').value = state.cfg.region;
+    save(); renderRegionChips(); updateUrlPreview();
+  });
+  for (const [id, key] of [['rin-query', 'query'], ['rin-body', 'body'], ['rin-header', 'header']]) {
+    $(`#${id}`).addEventListener('change', (e) => { state.cfg.regionIn[key] = e.target.checked; save(); updateUrlPreview(); });
+  }
+
+  /* 时区 */
+  $('#f-tz').addEventListener('change', (e) => { state.cfg.tz = e.target.value; save(); updateUrlPreview(); });
+  $('#f-tz-name').addEventListener('input', (e) => { state.cfg.tzName = e.target.value; save(); updateUrlPreview(); });
+  $('#f-tz-on').addEventListener('change', (e) => { state.cfg.tzOn = e.target.checked; save(); updateUrlPreview(); });
+  $('#tzin-query').addEventListener('change', (e) => { state.cfg.tzIn.query = e.target.checked; save(); updateUrlPreview(); });
+  $('#tzin-body').addEventListener('change', (e) => { state.cfg.tzIn.body = e.target.checked; save(); });
+
+  /* 加密 */
+  $('#f-enc').addEventListener('change', (e) => {
+    state.cfg.enc = e.target.value; save(); renderAll(); previewCipher();
+  });
+  $('#f-key').addEventListener('input', (e) => { state.cfg.key = e.target.value; save(); previewCipher(); });
+  $('#f-iv').addEventListener('input', (e) => { state.cfg.iv = e.target.value; save(); previewCipher(); });
+  $('#btn-genkey').addEventListener('click', () => {
+    state.cfg.key = randomHex(32);
+    state.cfg.iv = randomHex(16);
+    save(); renderAll(); previewCipher();
+  });
+  $('#f-content-type').addEventListener('change', (e) => { state.cfg.contentType = e.target.value; save(); });
+
+  /* 请求体 / 请求头 / 超时 */
+  $('#f-raw-on').addEventListener('change', (e) => {
+    state.cfg.rawOn = e.target.checked;
+    $('#f-raw-body').style.display = e.target.checked ? '' : 'none';
+    save();
+  });
+  $('#f-raw-body').addEventListener('input', (e) => { state.cfg.rawBody = e.target.value; save(); });
+  $('#headers').addEventListener('input', (e) => {
+    const row = e.target.closest('.hrow'); if (!row) return;
+    const h = state.cfg.headers[Number(row.dataset.i)]; if (!h) return;
+    if (e.target.classList.contains('hk')) h.k = e.target.value;
+    else if (e.target.classList.contains('hv')) h.v = e.target.value;
+    save();
+  });
+  $('#headers').addEventListener('click', (e) => {
+    if (!e.target.classList.contains('del')) return;
+    const row = e.target.closest('.hrow');
+    state.cfg.headers.splice(Number(row.dataset.i), 1);
+    save(); renderHeaders();
+  });
+  $('#btn-add-header').addEventListener('click', () => {
+    state.cfg.headers.push({ k: '', v: '' });
+    save(); renderHeaders();
+    const rows = $$('#headers .hrow');
+    rows[rows.length - 1]?.querySelector('.hk').focus();
+  });
+  $('#f-timeout').addEventListener('input', (e) => { state.cfg.timeout = Number(e.target.value) || 15000; save(); });
+  $('#f-channel').addEventListener('change', (e) => { state.cfg.channel = e.target.value; save(); refreshChannelDot(); });
+
+  /* 发送 */
+  $('#btn-send').addEventListener('click', doSend);
+  $('#btn-reset').addEventListener('click', () => {
+    state.cfg = DEFAULTS();
+    save(); renderAll();
+    $('#res-card').hidden = true; $('#res-empty').hidden = false;
+  });
+  document.addEventListener('keydown', (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); doSend(); }
+  });
+
+  /* 结果区 */
+  $('.tabs').addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    switchTab(b.dataset.tab);
+  });
+  $('#btn-copy-res').addEventListener('click', async () => {
+    if (!state.last) return;
+    const r = state.last;
+    await copy(r.text || '');
+    flash('#btn-copy-res', '已复制');
+  });
+  $('#btn-copy-curl').addEventListener('click', async () => {
+    if (!state.last) return;
+    await copy(toCurl(state.last.req));
+    flash('#btn-copy-curl', '已复制');
+  });
+
+  /* 历史 */
+  $('#hist').addEventListener('click', (e) => {
+    const li = e.target.closest('li'); if (!li) return;
+    const h = state.history[Number(li.dataset.i)]; if (!h) return;
+    Object.assign(state.cfg, { ...state.cfg, ...h.snapshot });
+    save(); renderAll();
+  });
+  $('#btn-clear-hist').addEventListener('click', () => {
+    state.history = []; save(); renderHistory();
+  });
+
+  /* 矩阵 */
+  $('#btn-matrix').addEventListener('click', runMatrix);
+}
+
+async function doSend() {
+  if (state.sending) return;
+  const errEl = $('#send-err');
+  errEl.textContent = '';
+  if (!state.cfg.url) {
+    errEl.textContent = '先填完整接口地址（如 https://testapi.example.com/v1/config）';
+    $('#f-url').focus();
+    return;
+  }
+  state.sending = true;
+  const btn = $('#btn-send');
+  btn.disabled = true;
+  const label = btn.textContent;
+  btn.textContent = '发送中…';
+  try {
+    const r = await perform();
+    state.last = r;
+    renderResult(r);
+    pushHistory(r);
+  } catch (e) {
+    // 这里不能再调 buildRequest（地址非法时它本身就会抛）
+    renderResult({
+      req: { method: state.cfg.method, url: baseUrl(), headers: {}, body: '', plain: {}, cipherPreview: '', cfg: state.cfg },
+      channel: effectiveChannel(), status: 0, statusText: '', headers: {}, text: '',
+      json: null, decrypted: null, decErr: '', ms: 0, fp: '—', size: 0, err: e.message,
+    });
+    $('#res-biz').innerHTML = `<span class="msg">${escapeAttr(e.message || '请求失败')}</span>`;
+  } finally {
+    state.sending = false;
+    btn.disabled = false;
+    btn.textContent = label;
+  }
+}
+
+async function previewCipher() {
+  updateEncHint();
+  const el = $('#enc-preview');
+  if (state.cfg.enc === 'none') { el.textContent = ''; return; }
+  try {
+    const sample = { ...collectParams(state.cfg) };
+    if (state.cfg.region) sample[(state.cfg.regionName || 'region').trim() || 'region'] = state.cfg.region;
+    const cipher = await encryptPayload(sample, state.cfg.enc, state.cfg.key, state.cfg.iv);
+    const s = String(cipher);
+    el.innerHTML = `密文预览：<code>${escapeAttr(s.slice(0, 46))}${s.length > 46 ? '…' : ''}</code>（${s.length} 字符）`;
+  } catch (e) {
+    el.textContent = '加密失败：' + e.message;
+  }
+}
+
+async function copy(text) {
+  try { await navigator.clipboard.writeText(text); return true; }
+  catch {
+    const ta = document.createElement('textarea');
+    ta.value = text; document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); } catch { /* 忽略 */ }
+    ta.remove();
+    return false;
+  }
+}
+function flash(sel, text) {
+  const el = $(sel);
+  const old = el.textContent;
+  el.textContent = text;
+  setTimeout(() => { el.textContent = old; }, 1200);
+}
+
+/* ═══════════════════════════════════════════════════════════
+   启动
+   ═══════════════════════════════════════════════════════════ */
+(async function init() {
+  load();
+  await detectProxy();
+  bind();
+  renderAll();
+  previewCipher();
+  if (!state.cfg.url) $('#f-url').focus();
+})();
+</script>
+</body>
+</html>

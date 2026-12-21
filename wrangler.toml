@@ -1,0 +1,72 @@
+name = "app-server"
+account_id = "9a52c7d856566b65c298366118dc1e4e"
+main = "src/index.js"
+compatibility_date = "2025-01-01"
+workers_dev = false
+preview_urls = false
+
+# ── 自定义域名 ────────────────────────────────────────────────
+# ⚠ 不要在这里写 routes / custom_domain：
+#   wrangler deploy 会把「配置里没有的自定义域名」全部摘掉，
+#   而后台运行时自动绑定的 App 域名不在配置里 → 每次 deploy 都会把它们删掉。
+# 两个入口域名请在第一次部署后执行一次：
+#   ./bind-entry-domains.sh
+#   或 Cloudflare 控制台 Workers → Settings → Domains & Routes 手动添加
+
+# 静态前端（public/ 目录），API 未命中静态文件时才进入 Worker
+[assets]
+directory = "./public"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+# 让 Worker 先于静态资源执行：否则 /、/app.js、/style.css 会被静态层直接返回，
+# 在 App 自定义域名上就会泄露后台前端（request-first 后才能统一挡成 404）
+run_worker_first = true
+
+[observability]
+enabled = true
+
+# ── D1 数据库 ────────────────────────────────────────────────
+# 首次部署前执行： npx wrangler d1 create app-server-db
+# 把命令输出的 database_id 填到下面
+[[d1_databases]]
+binding = "DB"
+database_name = "app-server-db"
+database_id = "733ee291-7294-497a-9a29-3392f0d5a23f"
+
+# 每 6 小时自动检测一次 App 上下架状态
+[triggers]
+crons = ["0 */6 * * *"]
+
+# ── 自定义域名（可选）───────────────────────────────────────
+# 方式 A：后台一键自动绑定（推荐）
+#   不需要在这里写 routes，改成给 Worker 配一个 API 令牌即可：
+#     npx wrangler secret put CF_API_TOKEN      # 权限：Workers Scripts:Edit、Zone:Read、Workers Routes:Edit
+#     npx wrangler secret put CF_ACCOUNT_ID     # 可选，多账号时指定
+#   之后在后台创建 / 修改 App 时会自动把该 App 的域名绑定成 Custom Domain。
+#
+# 方式 B：通配路由，一次配置后该 Zone 下任意子域名都进 Worker（无需再绑）
+#   ⚠ 会接管整层子域名，该 Zone 下其它服务请勿混用
+# routes = [
+#   { pattern = "example.com/*",   zone_name = "example.com" },
+#   { pattern = "*.example.com/*", zone_name = "example.com" },
+# ]
+#
+# 方式 C：在 Cloudflare 控制台 → Workers → 你的 Worker → Settings → Domains & Routes 手动 Add
+
+[vars]
+# 登录会话有效期（秒）
+SESSION_TTL = "604800"
+# 日志保留条数上限（每个 App）的初始值；后台「系统设置」里改过后以数据库设置为准
+LOG_KEEP = "100"
+# 本 Worker 名称，绑定自定义域名时作为 service 字段（与顶部 name 保持一致）
+WORKER_NAME = "app-server"
+# Cloudflare 账号 ID（用于域名自动绑定，非敏感）
+CF_ACCOUNT_ID = "9a52c7d856566b65c298366118dc1e4e"
+# 三个入口域名：admin 入口只允许管理员登录，user 入口只允许普通用户登录，
+# tester 入口是接口测试台静态页（任何角色都能打开，不校验登录）
+ADMIN_HOST = "admin.appsmanagers.com"
+USER_HOST = "user.appsmanagers.com"
+TESTER_HOST = "testapi.appsmanagers.com"
+# 是否在接口响应里返回 A/B 调试头（x-app-side / x-ab-side / x-ab-reason）
+# 默认 0 = 不返回，避免所有 App 域名共享同一组特征头；排查选面问题时临时设为 "1"
+EXPOSE_AB_HEADERS = "0"

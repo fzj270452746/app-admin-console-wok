@@ -1,0 +1,14 @@
+# 复制为 .dev.vars 供本地 `wrangler dev` 使用（线上用 wrangler secret put 配置）
+# ── 本地想把管理员 / 普通用户都放在 http://127.0.0.1:8788 上调试 ──
+# 设成空串即「不区分入口」，两种角色都能登录本地
+# ADMIN_HOST=
+# USER_HOST=
+# 本地想模拟双入口（配合 Chrome 的 host-resolver-rules）时可以改成测试域名：
+# ADMIN_HOST=admin.example.test
+# USER_HOST=user.example.test
+
+# ── 域名自动绑定（可选）──
+# 不配置也能跑，只是后台显示「手动绑定」
+# CF_API_TOKEN=
+# CF_ACCOUNT_ID=
+INITIAL_ADMIN_PASSWORD=
