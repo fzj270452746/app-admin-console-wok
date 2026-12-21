@@ -137,6 +137,7 @@ function collectKv(containerId) {
   el.querySelectorAll('[data-kv]').forEach((row) => {
     const key = row.querySelector('[data-k="key"]').value.trim();
     if (!key) return;
+    if (Object.hasOwn(out, key)) throw new Error(`返回字段「${key}」重复，请修改后再保存`);
     const type = row.querySelector('[data-k="type"]').value;
     const raw = row.querySelector('[data-k="value"]').value;
     if (type === 'number') {
@@ -233,6 +234,9 @@ function applyAbState(id, enabled) {
 }
 
 async function render(logPage = 1) {
+  clearTimeout(appSearchTimer);
+  searchSequence++;
+  assignmentSequence++;
   const route = parseRoute();
 
   if (!state.user) {
@@ -284,11 +288,9 @@ async function render(logPage = 1) {
   const main = document.getElementById('main');
   try {
     if (route.name === 'users' && isAdmin()) {
-      const [users, apps] = await Promise.all([api('/users'), api('/apps')]);
+      const users = await api('/users');
       if (document.getElementById('main') !== main) return;
       state.users = users.users || [];
-      state.apps = apps.apps || [];
-      if (apps.bind) state.bind = apps.bind;
       main.innerHTML = viewUsers();
     } else if (route.name === 'detail') {
       const detail = await api('/apps/' + route.appId);
@@ -473,16 +475,19 @@ function viewApps() {
 
 /** 只刷新列表区域，保留搜索框焦点与光标位置 */
 async function runAppSearch() {
+  const body = document.getElementById('apps-body');
+  if (!body) return;
+  const seq = ++searchSequence;
   const q = state.appsQuery.trim();
+  const current = () => seq === searchSequence && body === document.getElementById('apps-body') && q === state.appsQuery.trim();
   try {
     const r = await api(appsPath(q));
+    if (!current()) return;
     state.apps = r.apps || [];
   } catch (e) {
-    toast(e.message || '搜索失败', 'err');
+    if (current()) toast(e.message || '搜索失败', 'err');
     return;
   }
-  const body = document.getElementById('apps-body');
-  if (!body) return; // 已离开列表页
   body.innerHTML = appsBodyHtml();
   const total = document.getElementById('apps-total');
   if (total) total.innerHTML = appsCountHtml();
@@ -921,12 +926,16 @@ function openAppModal(app) {
 }
 
 /* ── 「改 B 面」：列表页直接弹窗编辑，不用进详情/接口配置页 ── */
+function quickBSnapshot() {
+  return JSON.stringify([document.getElementById('qb-code').value, collectKv('qb-resp')]);
+}
+
 function quickBFill(ep) {
   const code = document.getElementById('qb-code');
   if (code) code.value = ep.response_b_code || '200';
   buildKvEditor('qb-resp', ep.response_b || {});
   try {
-    quickB.snap = JSON.stringify(collectKv('qb-resp'));
+    quickB.snap = quickBSnapshot();
   } catch {
     quickB.snap = '';
   }
@@ -935,7 +944,7 @@ function quickBFill(ep) {
 function quickBDirty() {
   if (!document.getElementById('qb-resp')) return false;
   try {
-    return JSON.stringify(collectKv('qb-resp')) !== quickB.snap;
+    return quickBSnapshot() !== quickB.snap;
   } catch {
     return true; // 填了非法数字/JSON 也算改过
   }
@@ -1040,6 +1049,14 @@ function restrictionSectionHtml(ep) {
       </div>`;
 }
 
+let endpointDraft;
+function endpointChanges(original, current) {
+  const changes = Object.entries(current).filter(([key, value]) =>
+    JSON.stringify(value) !== JSON.stringify(original[key]));
+  if (!changes.length) throw new Error('没有修改需要保存');
+  return Object.fromEntries(changes);
+}
+
 function openEndpointModal(ep) {
   const isEdit = !!ep;
 
@@ -1073,6 +1090,7 @@ function openEndpointModal(ep) {
       'wide',
     );
     buildKvEditor('fm-resp-b', ep?.response_b || {});
+    endpointDraft = { ep, original: collectEndpointForm() };
     return;
   }
 
@@ -1172,7 +1190,8 @@ function openEndpointModal(ep) {
   if (!pbox.innerHTML) pbox.innerHTML = paramRow();
 
   if (ep?.encrypt_enabled && (!ep.encrypt_key || !ep.encrypt_iv)) genAesInto();
-  if (!ep) setTimeout(() => genAesInto(), 0);
+  if (!ep) genAesInto();
+  endpointDraft = ep ? { ep, original: collectEndpointForm() } : null;
 }
 
 function genAesInto() {
@@ -1258,14 +1277,22 @@ function openUserModal(u) {
 }
 
 async function openAssignModal(u) {
-  let assigned = [];
+  const seq = ++assignmentSequence;
+  let assigned, apps;
   try {
-    const r = await api(`/users/${u.id}/apps`);
-    assigned = r.app_ids || [];
+    const [selection, catalog] = await Promise.all([api(`/users/${u.id}/apps`), api('/apps')]);
+    if (seq !== assignmentSequence) return;
+    assigned = selection.app_ids;
+    apps = catalog.apps;
+    if (!Array.isArray(assigned) || !Array.isArray(apps) ||
+        assigned.some(id => !apps.some(app => app.id === id))) {
+      throw new Error('分配列表不完整');
+    }
   } catch (e) {
-    toast(e.message, 'err');
+    if (seq === assignmentSequence) toast(`分配加载失败，请重试（${e.message}）`, 'err');
+    return;
   }
-  const list = state.apps
+  const list = apps
     .map((a) => {
       const on = assigned.includes(a.id);
       return `<label class="chk ${on ? 'on' : ''}" data-chk><input type="checkbox" value="${a.id}"${on ? ' checked' : ''} />
@@ -1433,10 +1460,13 @@ document.addEventListener('change', async (e) => {
 
 /* ── App 搜索：输入防抖 200ms / Esc 清空 / Enter 立即搜 ── */
 let appSearchTimer = null;
+let searchSequence = 0;
+let assignmentSequence = 0;
 
 document.addEventListener('input', (e) => {
   const el = e.target;
   if (!el || el.id !== 'app-search') return;
+  searchSequence++;
   state.appsQuery = el.value;
   const box = el.closest('.search');
   const clearBtn = box && box.querySelector('.search-clear');
@@ -1721,8 +1751,11 @@ document.addEventListener('click', async (e) => {
       }
       case 'save-ep': {
         const payload = collectEndpointForm();
-        if (id) await api('/endpoints/' + id, { method: 'PATCH', body: payload });
-        else await api(`/apps/${el.dataset.appId}/endpoints`, { method: 'POST', body: payload });
+        if (id) {
+          const { ep, original } = endpointDraft;
+          const changes = endpointChanges(original, payload);
+          await api('/endpoints/' + id, { method: 'PATCH', body: { ...changes, expected_updated_at: ep.updated_at } });
+        } else await api(`/apps/${el.dataset.appId}/endpoints`, { method: 'POST', body: payload });
         toast(id ? '已保存' : '接口创建成功', 'ok');
         closeModal();
         await render();
@@ -1765,7 +1798,10 @@ document.addEventListener('click', async (e) => {
           response_b: collectKv('qb-resp'),
           response_b_code: document.getElementById('qb-code')?.value || '200',
         };
-        await api('/endpoints/' + ep.id, { method: 'PATCH', body: payload });
+        const changes = endpointChanges({
+          response_b: ep.response_b || {}, response_b_code: ep.response_b_code || '200',
+        }, payload);
+        await api('/endpoints/' + ep.id, { method: 'PATCH', body: { ...changes, expected_updated_at: ep.updated_at } });
         closeModal();
         toast('B 面返回已保存', 'ok');
         break;

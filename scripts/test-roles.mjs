@@ -32,7 +32,7 @@ function client(host) {
     }), env, { waitUntil() {} });
     if (res.headers.has('set-cookie')) cookie = res.headers.get('set-cookie').split(';')[0];
     const data = await res.json();
-    assert.equal(res.status, status, [method, path, res.status, data.error].join(' '));
+    assert([status].flat().includes(res.status), [method, path, res.status, data.error].join(' '));
     return data;
   };
 }
@@ -66,9 +66,26 @@ try {
   assert(ep.encrypt_key);
   assert.equal((await dev(path)).endpoints[0].encrypt_key, ep.encrypt_key);
   assert.equal((await user(path)).endpoints[0].encrypt_key, undefined);
-  await dev(e, 'PATCH', { method: 'POST', response: { demo: true } });
+  await dev(e, 'PATCH', { method: 'POST' }, 428);
+  const saved = await dev(e, 'PATCH', { expected_updated_at: ep.updated_at, method: 'POST', response: { demo: true } });
+  assert.notEqual(saved.endpoint.updated_at, ep.updated_at);
   await dev(e + '/preview', 'POST', {});
-  await user(e, 'PATCH', { response_b: { demo: false } });
+  const version = saved.endpoint.updated_at;
+  await user(e, 'PATCH', { expected_updated_at: version, response_b: { demo: false } });
+  await dev(e, 'PATCH', { expected_updated_at: version, response_b: {}, response: { demo: 2 } }, 409);
+  const fresh = (await dev(path)).endpoints[0];
+  assert.deepEqual(fresh.response_b, { demo: false });
+  const edited = await dev(e, 'PATCH', { expected_updated_at: fresh.updated_at, response: { demo: 2 } });
+  assert.deepEqual(edited.endpoint.response_b, { demo: false });
+  await user(e, 'PATCH', { expected_updated_at: fresh.updated_at, response_b_code: '201' }, 409);
+  const race = await Promise.all([
+    dev(e, 'PATCH', { expected_updated_at: edited.endpoint.updated_at, response_code: '202' }, [200, 409]),
+    user(e, 'PATCH', { expected_updated_at: edited.endpoint.updated_at, response_b_code: '203' }, [200, 409]),
+  ]);
+  assert.equal(race.filter(r => r.ok).length, 1);
+  const afterRace = (await dev(path)).endpoints[0];
+  assert.notEqual(afterRace.response_code === '202', afterRace.response_b_code === '203');
+  console.log('并发保存、多人编辑冲突与局部保存测试通过');
   await user(path, 'PATCH', { ab_enabled: true });
   await user(e, 'PATCH', { response: {} }, 403);
   await user(path + '/endpoints', 'POST', { name: 'config2' }, 403);

@@ -899,7 +899,7 @@ export async function handleApi(request, env, ctx, url) {
 
       // PATCH /api/endpoints/:id
       if (seg.length === 2 && (m === 'PATCH' || m === 'PUT')) {
-        const body = await readBody(request);
+        const { expected_updated_at: expected, ...body } = (await readBody(request)) || {};
         const fields = [];
         const vals = [];
         const set = (k, v) => {
@@ -972,13 +972,18 @@ export async function handleApi(request, env, ctx, url) {
           if (!fields.length) return fail('没有可更新字段');
         }
 
-        const t = nowIso();
+        if (!expected) return fail('缺少接口版本，请刷新页面后重新编辑', 428);
+        const conflict = () => fail('该接口已被其他人修改，请保留草稿，刷新后重新编辑', 409);
+        if (expected !== row.updated_at) return conflict();
+        // 同一毫秒内的连续保存也必须使用不同版本。
+        const t = new Date(Math.max(Date.now(), Date.parse(row.updated_at) + 1)).toISOString();
         set('updated_at', t);
-        vals.push(row.id);
+        vals.push(row.id, expected);
         try {
-          await env.DB.prepare(`UPDATE endpoints SET ${fields.join(', ')} WHERE id = ?`)
+          const result = await env.DB.prepare(`UPDATE endpoints SET ${fields.join(', ')} WHERE id = ? AND updated_at = ?`)
             .bind(...vals)
             .run();
+          if (!result.meta.changes) return conflict();
         } catch (e) {
           if (/UNIQUE/i.test(String(e && e.message))) return fail('该接口名已存在');
           throw e;

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { promote } from './promotion.mjs';
+import { existsSync, writeFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 
@@ -68,19 +69,36 @@ async function check(prod = false) {
 
 assert.equal(git('status', '--porcelain'), '', '请先提交或清理工作区改动');
 assert.equal(git('branch', '--show-current'), 'staging', '请从 staging 分支发布');
-if (action === 'stage' || action === 'promote') execFileSync(process.execPath, ['scripts/test-roles.mjs'], { stdio: 'inherit' });
+if (action === 'stage' || action === 'promote') execFileSync('npm', ['test'], { stdio: 'inherit' });
 if (action === 'stage') {
   execFileSync('git', ['push', '-u', 'origin', 'HEAD:staging'], { stdio: 'inherit' });
   deploy(false);
   if (approval !== '--init') await check();
 } else if (action === 'check') {
   await check();
-} else if (action === 'promote') {
-  assert.equal(approval, sha, '完成测试验收后，请提供通过验收的完整提交 SHA');
-  assert.equal(remote('staging'), sha, '远端测试分支已变化');
-  execFileSync('git', ['merge-base', '--is-ancestor', remote('main'), sha]);
-  await check();
-  deploy(true);
-  await check(true);
-  execFileSync('git', ['push', 'origin', sha + ':refs/heads/main'], { stdio: 'inherit' });
+} else if (action === 'promote' || action === 'resume') {
+  const resume = action === 'resume';
+  assert.equal(approval, sha, '请提供验收通过的完整提交 SHA');
+  const journal = git('rev-parse', '--git-path', 'pending-production.json');
+  const pending = existsSync(journal) ? JSON.parse(readFileSync(journal, 'utf8')) : null;
+  const main = () => remote('main');
+  if (!resume) {
+    assert.equal(remote('staging'), sha, '远端测试分支已变化');
+    await check();
+  }
+  execFileSync('git', ['merge-base', '--is-ancestor', main(), sha]);
+  try {
+    await promote({
+      sha, resume, pending, main,
+      record: data => data
+        ? writeFileSync(journal, JSON.stringify(data), { flag: 'wx' })
+        : rmSync(journal),
+      deploy: () => deploy(true),
+      verify: () => check(true),
+      push: () => execFileSync('git', ['push', 'origin', sha + ':refs/heads/main'], { stdio: 'inherit' }),
+    });
+  } catch (error) {
+    if (existsSync(journal)) console.error('发布未完成，记录位于', journal, '。核对版本后运行 npm run release:resume -- <原提交SHA>');
+    throw error;
+  }
 } else throw Error('未知发布操作');

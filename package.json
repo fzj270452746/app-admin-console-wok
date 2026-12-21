@@ -21,7 +21,7 @@
   },
   "scripts": {
     "dev": "wrangler dev",
-    "test": "node scripts/test-roles.mjs",
+    "test": "node scripts/test-roles.mjs && node --test scripts/regression.test.mjs",
     "deploy": "node scripts/release.mjs stage",
     "tail": "wrangler tail",
     "db:create": "wrangler d1 create app-server-test-db",
@@ -29,6 +29,7 @@
     "db:init:local": "wrangler d1 execute app-server-test-db --local --file=./schema.sql",
     "tester": "node scripts/serve-tester.mjs",
     "test:staging": "node scripts/release.mjs check",
+    "release:resume": "node scripts/release.mjs resume",
     "promote": "node scripts/release.mjs promote"
   },
   "devDependencies": {

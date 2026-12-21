@@ -213,7 +213,15 @@ curl -s -b $C "$B/api/apps?q=douyin"
 
 ### PATCH `/api/endpoints/:id`
 
-字段权限分层见 [权限模型 §3.2](03-permissions.md)。**普通用户只接受 `response_b` / `response_b_code` 两个字段**（加密接口同样可改），混入任何其它字段直接 403 `普通用户仅可编辑 B 面返回数据：<字段名>`；两个字段都没给返回 400 `没有可更新字段`。
+所有角色在 PATCH 或 PUT 请求体中都要携带 `expected_updated_at`，值为打开编辑器时该接口返回的 `updated_at` 原始字符串。只发送发生变化的字段。例如：
+
+```json
+{"expected_updated_at":"2026-12-21T10:15:30.000Z","response_b_code":"201"}
+```
+
+版本缺失返回 428，版本过期返回 409。请先保留修改，再获取最新版并人工合并。不能直接替换版本号重试旧表单。创建接口无需版本号。
+
+字段权限见 [权限模型](03-permissions.md)。**除版本字段外，普通用户只接受 `response_b` / `response_b_code` 两个字段**（加密接口同样可改），混入任何其它字段直接 403 `普通用户仅可编辑 B 面返回数据：<字段名>`；两个字段都没给返回 400 `没有可更新字段`。
 
 ### POST `/api/endpoints/genkey`
 
