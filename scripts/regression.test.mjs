@@ -115,3 +115,22 @@ test('推送回执丢失时以远端实际版本为准', async () => {
   });
   assert.equal(pending, null);
 });
+
+test('请求列表和详情按 ASN 展示 Apple，保留原始 IP、机房和 ASN', () => {
+  const { context: c, nodes } = ui();
+  c.model.app = { id: 1, name: 'demo' };
+  for (const asn of ['714', 714, 'AS714', '7140', '', null]) {
+    c.model.logs.rows = [{ id: 9, ip: '139.178.129.14', colo: 'PHX', asn, ua: 'CFNetwork' }];
+    const list = c.viewLogs();
+    c.openLogDetail(9);
+    const detail = nodes['modal-root'].innerHTML;
+    const apple = ['714', 714, 'AS714'].includes(asn);
+    for (const html of [list, detail]) {
+      assert.match(html, /139\.178\.129\.14/);
+      assert.equal(html.includes('>Apple<'), apple);
+    }
+    assert.equal(detail.includes('网络归属'), apple);
+    if (apple) assert.match(detail, /机房 PHX · AS714</);
+    if (asn === '7140') assert.match(detail, /机房 PHX · AS7140</);
+  }
+});

@@ -632,13 +632,21 @@ function viewAppDetail() {
 }
 
 /* ── 视图：请求日志 ───────────────────────────────── */
+// 日志保留的是 ASN。只按已核实的网络归属显示，不从设备或 UA 推断。
+// https://radar.cloudflare.com/routing/as714
+function logNetwork(asn) {
+  const number = String(asn ?? '').trim().replace(/^AS/i, '');
+  return { number, organization: number === '714' ? 'Apple' : '' };
+}
+
 /** 请求详情：把 UA 等长字段完整展示出来（表格里放不下） */
 function openLogDetail(id) {
   const l = state.logs.rows.find((r) => Number(r.id) === Number(id));
   if (!l) return;
   const ua = l.ua || '—';
   const geo = [l.country, l.region, l.city].filter(Boolean).map((x) => esc(x)).join(' · ') || '—';
-  const net = [l.colo ? `机房 ${l.colo}` : '', l.asn ? `AS${l.asn}` : ''].filter(Boolean).join(' · ') || '—';
+  const { number, organization } = logNetwork(l.asn);
+  const net = [l.colo ? `机房 ${esc(l.colo)}` : '', number ? `AS${esc(number)}` : ''].filter(Boolean).join(' · ') || '—';
   const row = (k, v) => `<div class="ld-row"><span class="ld-k">${k}</span><span class="ld-v">${v}</span></div>`;
   openModal(
     `${modalTitle('请求详情')}
@@ -651,6 +659,7 @@ function openLogDetail(id) {
         ${row('A/B 面', `<span class="badge ${l.ab_side === 'B' ? 'warn' : 'gray'}">${esc(l.ab_side || 'A')} 面</span>`)}
         ${row('来源 IP', `<span class="mono">${esc(l.ip || '—')}</span>`)}
         ${row('国家 / 地区 / 城市', geo)}
+        ${organization ? row('网络归属', `<span class="badge info">${esc(organization)}</span>`) : ''}
         ${row('机房 / ASN', net)}
         ${row('路径', `<span class="mono" style="word-break:break-all">${esc(l.path || '—')}</span>`)}
       </div>
@@ -674,9 +683,11 @@ function viewLogs() {
   const scopeText = state.logs.log_mode === 'all' ? '记录全部请求' : '只记自定义域名的接口调用';
   const body = rows
     .map(
-      (l) => `<tr>
+      (l) => {
+        const { organization } = logNetwork(l.asn);
+        return `<tr>
       <td class="nowrap dim mono" style="font-size:11.5px">${fmtTime(l.created_at)}</td>
-      <td class="mono">${esc(l.ip)}</td>
+      <td><span class="mono">${esc(l.ip)}</span>${organization ? `<div><span class="badge info" title="来源 IP 所属网络">${esc(organization)}</span></div>` : ''}</td>
       <td>${l.country ? `<span class="badge info">${esc(l.country)}</span>` : '<span class="muted">—</span>'}
           ${l.region ? `<span class="dim" style="font-size:11.5px">${esc(l.region)}</span>` : ''}
           ${l.city ? `<span class="dim" style="font-size:11.5px"> ${esc(l.city)}</span>` : ''}</td>
@@ -688,7 +699,8 @@ function viewLogs() {
         <span class="ua-text dim">${esc(l.ua || '—')}</span>
         <span class="ua-more">${String(l.ua || '').length > 30 ? '查看全文' : '详情'}</span>
       </td>
-    </tr>`,
+    </tr>`;
+      },
     )
     .join('');
 
