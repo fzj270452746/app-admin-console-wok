@@ -15,7 +15,7 @@ export const MAX_LOG_KEEP = 100000;
 /** 默认 App Store 检测地区 */
 export const DEFAULT_CHECK_REGIONS = 'us,cn,hk,tw,jp';
 
-const SCHEMA_VERSION = '7';
+const SCHEMA_VERSION = '8';
 
 const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS settings (
@@ -122,6 +122,7 @@ CREATE TABLE IF NOT EXISTS request_logs (
   city          TEXT DEFAULT '',
   colo          TEXT DEFAULT '',
   asn           TEXT DEFAULT '',
+  as_organization TEXT NOT NULL DEFAULT '',
   ua            TEXT DEFAULT '',
   status_code   INTEGER DEFAULT 0,
   blocked       INTEGER DEFAULT 0,
@@ -252,18 +253,21 @@ const EXTRA_COLUMNS = {
     ['domain_cleanup', "TEXT NOT NULL DEFAULT ''"],
     ['check_regions', "TEXT DEFAULT ''"],
   ],
-  request_logs: [['ab_side', "TEXT DEFAULT 'A'"]],
+  request_logs: [['ab_side', "TEXT DEFAULT 'A'"], ['as_organization', "TEXT NOT NULL DEFAULT ''"]],
 };
 
 async function migrateColumns(db, prevVersion) {
   for (const [table, cols] of Object.entries(EXTRA_COLUMNS)) {
+    if (prevVersion === '7' && table !== 'request_logs') continue;
     let have = new Set();
     try {
       const info = await db.prepare(`PRAGMA table_info(${table})`).all();
       have = new Set((info.results || []).map((c) => c.name));
-    } catch {
+    } catch (e) {
+      if (table === 'request_logs') throw e;
       continue;
     }
+    if (!have.size && table === 'request_logs') throw new Error('无法读取日志表结构');
     if (!have.size) continue;
     for (const [name, def] of cols) {
       if (have.has(name)) continue;
@@ -275,7 +279,7 @@ async function migrateColumns(db, prevVersion) {
     }
   }
 
-  if (prevVersion === '4') return;
+  if (prevVersion === '4' || prevVersion === '7') return;
 
   // v2 → v3：限制语义变更
   //   IP 项   ：由「精确 IP 名单」改为「服务端按源 IP 判定的国家名单」
@@ -419,7 +423,7 @@ export async function logStats(env) {
     `SELECT app_id, COUNT(*) AS c,
        SUM(length(COALESCE(endpoint_name,'')) + length(COALESCE(method,'')) + length(COALESCE(path,''))
          + length(COALESCE(ip,'')) + length(COALESCE(country,'')) + length(COALESCE(region,''))
-         + length(COALESCE(city,'')) + length(COALESCE(colo,'')) + length(COALESCE(asn,''))
+         + length(COALESCE(city,'')) + length(COALESCE(colo,'')) + length(COALESCE(asn,'')) + length(COALESCE(as_organization,''))
          + length(COALESCE(ua,'')) + length(COALESCE(created_at,''))) AS chars
      FROM request_logs GROUP BY app_id`,
   ).all();

@@ -25,12 +25,12 @@ const state = {
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-function fmtTime(t) {
+function fmtTime(t, seconds = false) {
   if (!t) return '—';
   const d = new Date(t);
   if (Number.isNaN(d.getTime())) return String(t);
   const p = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}` + (seconds ? `:${p(d.getSeconds())}` : '');
 }
 
 function toast(msg, type = '') {
@@ -632,11 +632,43 @@ function viewAppDetail() {
 }
 
 /* ── 视图：请求日志 ───────────────────────────────── */
-// 日志保留的是 ASN。只按已核实的网络归属显示，不从设备或 UA 推断。
-// https://radar.cloudflare.com/routing/as714
-function logNetwork(asn) {
-  const number = String(asn ?? '').trim().replace(/^AS/i, '');
-  return { number, organization: number === '714' ? 'Apple' : '' };
+// 新请求保存 Cloudflare 报告的 AS 组织，历史日志仅回退到已核实的 ASN。
+const knownNetworks = new Map([['714', 'Apple'], ['151338', 'POLONETWORK LIMITED']]);
+function validIPv6(ip) {
+  try { return !!new URL('http://[' + ip + ']/').hostname; }
+  catch { return false; }
+}
+
+function logNetwork(log) {
+  const number = String(log.asn ?? '').trim().replace(/^AS/i, '');
+  const reported = String(log.as_organization || '').trim();
+  const organization = reported || knownNetworks.get(number) || '';
+  const ip = String(log.ip || '').trim();
+  let family = '';
+  if (ip && ip !== '0.0.0.0') {
+    if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(ip) && ip.split('.').every(n => Number(n) <= 255)) family = 'IPv4';
+    else if (ip.includes(':') && /^[a-f\d:.]+$/i.test(ip) && validIPv6(ip)) family = 'IPv6';
+  }
+  return { number, organization, family };
+}
+
+function parseLogUA(ua) {
+  const text = String(ua || '').trim();
+  const product = text.match(/^([^/]+?)\/([^\s()]+)(?:\s|$)/);
+  const framework = text.match(/(?:^|\s)(CFNetwork|okhttp|Alamofire|Cronet)\/([^\s()]+)/i);
+  const kernel = text.match(/(?:^|\s)(Darwin)\/([^\s()]+)/i);
+  const browser = text.match(/(?:^|\s)(Edg|OPR)\/([\d.]+)/i)
+    || text.match(/(?:^|\s)(Firefox|FxiOS|CriOS|Chrome)\/([\d.]+)/i)
+    || text.match(/\b(Version)\/([\d.]+).*Safari\//);
+  const client = browser || product;
+  const aliases = new Map([['Edg', 'Edge'], ['OPR', 'Opera'], ['CriOS', 'Chrome'], ['FxiOS', 'Firefox'], ['Version', 'Safari']]);
+  const named = client && !/^(Mozilla|CFNetwork|Darwin|okhttp|Alamofire|Cronet)$/i.test(client[1]);
+  return {
+    name: named ? (browser && aliases.get(client[1]) || client[1]) : '',
+    version: named ? client[2] : '',
+    framework: framework ? framework[1] + ' ' + framework[2] : '',
+    kernel: kernel ? kernel[1] + ' ' + kernel[2] : '',
+  };
 }
 
 /** 请求详情：把 UA 等长字段完整展示出来（表格里放不下） */
@@ -645,26 +677,36 @@ function openLogDetail(id) {
   if (!l) return;
   const ua = l.ua || '—';
   const geo = [l.country, l.region, l.city].filter(Boolean).map((x) => esc(x)).join(' · ') || '—';
-  const { number, organization } = logNetwork(l.asn);
+  const { number, organization, family } = logNetwork(l);
+  const client = parseLogUA(l.ua);
   const net = [l.colo ? `机房 ${esc(l.colo)}` : '', number ? `AS${esc(number)}` : ''].filter(Boolean).join(' · ') || '—';
   const row = (k, v) => `<div class="ld-row"><span class="ld-k">${k}</span><span class="ld-v">${v}</span></div>`;
   openModal(
     `${modalTitle('请求详情')}
     <div class="modal-body">
       <div class="logdetail">
-        ${row('时间', esc(fmtTime(l.created_at)))}
+        ${row('时间', esc(fmtTime(l.created_at, true)))}
         ${row('接口', `<span class="mono">/${esc(l.endpoint_name || '')}</span>`)}
         ${row('方法', `<span class="badge ${l.method === 'POST' ? 'warn' : 'gray'}">${esc(l.method || '—')}</span>`)}
         ${row('状态', `<span class="badge ${l.blocked ? 'err' : 'ok'}">${esc(l.status_code)}</span>${l.blocked ? ' <span class="dim" style="font-size:11.5px">被拒</span>' : ''}`)}
         ${row('A/B 面', `<span class="badge ${l.ab_side === 'B' ? 'warn' : 'gray'}">${esc(l.ab_side || 'A')} 面</span>`)}
         ${row('来源 IP', `<span class="mono">${esc(l.ip || '—')}</span>`)}
+        ${row('IP 类型', family || '—')}
         ${row('国家 / 地区 / 城市', geo)}
-        ${organization ? row('网络归属', `<span class="badge info">${esc(organization)}</span>`) : ''}
+        ${organization ? row('网络归属 / 运营商', `<span class="log-org">${esc(organization)}</span>`) : row('运营商', '未记录')}
         ${row('机房 / ASN', net)}
         ${row('路径', `<span class="mono" style="word-break:break-all">${esc(l.path || '—')}</span>`)}
       </div>
       <div class="field" style="margin-top:16px">
-        <label>User-Agent（完整 · ${String(ua).length} 字符）</label>
+        <div class="logdetail">
+          ${row('客户端名称', esc(client.name || '—'))}
+          ${row('客户端版本', esc(client.version || '—'))}
+          ${row('网络框架', esc(client.framework || '—'))}
+          ${row('系统内核', esc(client.kernel || '—'))}
+        </div>
+      </div>
+      <div class="field">
+        <label>User-Agent（记录 · ${String(ua).length} 字符）</label>
         <div class="ua-full mono">${esc(ua)}</div>
       </div>
     </div>
@@ -672,7 +714,7 @@ function openLogDetail(id) {
       <button class="btn" data-act="copy" data-copy="${esc(ua)}">复制 UA</button>
       <button class="btn pri" data-act="close-modal">关闭</button>
     </div>`,
-    'narrow',
+    '',
   );
 }
 
@@ -684,10 +726,13 @@ function viewLogs() {
   const body = rows
     .map(
       (l) => {
-        const { organization } = logNetwork(l.asn);
+        const { organization, family } = logNetwork(l);
+        const client = parseLogUA(l.ua);
         return `<tr>
-      <td class="nowrap dim mono" style="font-size:11.5px">${fmtTime(l.created_at)}</td>
-      <td><span class="mono">${esc(l.ip)}</span>${organization ? `<div><span class="badge info" title="来源 IP 所属网络">${esc(organization)}</span></div>` : ''}</td>
+      <td class="nowrap dim mono" style="font-size:11.5px">${fmtTime(l.created_at, true)}</td>
+      <td class="log-ip"><span class="mono">${esc(l.ip || '—')}</span>
+        <div class="log-network">${family ? `<span class="badge gray">${family}</span>` : ''}
+          ${organization ? `<span class="log-org" title="${esc(organization)}">${esc(organization)}</span>` : ''}</div></td>
       <td>${l.country ? `<span class="badge info">${esc(l.country)}</span>` : '<span class="muted">—</span>'}
           ${l.region ? `<span class="dim" style="font-size:11.5px">${esc(l.region)}</span>` : ''}
           ${l.city ? `<span class="dim" style="font-size:11.5px"> ${esc(l.city)}</span>` : ''}</td>
@@ -696,6 +741,7 @@ function viewLogs() {
       <td><span class="badge ${l.ab_side === 'B' ? 'warn' : 'gray'}">${esc(l.ab_side || 'A')} 面</span></td>
       <td>${l.blocked ? `<span class="badge err">${l.status_code}</span>` : `<span class="badge ok">${l.status_code}</span>`}</td>
       <td class="ua-cell" data-act="log-detail" data-id="${l.id}" title="${esc(l.ua || '')}">
+        ${client.name ? `<strong>${esc(client.name)} ${esc(client.version)}</strong>` : ''}
         <span class="ua-text dim">${esc(l.ua || '—')}</span>
         <span class="ua-more">${String(l.ua || '').length > 30 ? '查看全文' : '详情'}</span>
       </td>

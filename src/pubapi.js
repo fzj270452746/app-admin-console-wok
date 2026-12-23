@@ -322,9 +322,9 @@ export async function handlePublic(request, env, ctx, url, hostApp = null) {
     if (logMode !== 'all' && !hostApp) return;
     const stmt = env.DB.prepare(
       `INSERT INTO request_logs
-       (app_id, endpoint_id, endpoint_name, method, path, ip, country, region, city, colo, asn, ua,
+       (app_id, endpoint_id, endpoint_name, method, path, ip, country, region, city, colo, asn, as_organization, ua,
         status_code, blocked, ab_side, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).bind(
       appRow.id,
       extra.endpoint_id ?? null,
@@ -337,6 +337,7 @@ export async function handlePublic(request, env, ctx, url, hostApp = null) {
       cf.city || '',
       cf.colo || '',
       cf.asn ? String(cf.asn) : '',
+      truncate(String(cf.asOrganization || '').trim(), 256),
       truncate(request.headers.get('user-agent') || '', 512),
       extra.status_code ?? 200,
       extra.blocked ? 1 : 0,

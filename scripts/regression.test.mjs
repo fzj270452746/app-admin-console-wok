@@ -14,7 +14,7 @@ function ui() {
       getElementById: id => nodes[id], body: { style: {} }, querySelector: () => null,
       addEventListener: (name, fn) => { events[name] = fn; },
     },
-    setTimeout, clearTimeout, confirm: () => false,
+    URL, setTimeout, clearTimeout, confirm: () => false,
   });
   vm.runInContext(source.slice(0, source.indexOf('(async function boot()')) +
     '\nglobalThis.model = state; globalThis.quick = quickB;', context);
@@ -133,4 +133,27 @@ test('请求列表和详情按 ASN 展示 Apple，保留原始 IP、机房和 AS
     if (apple) assert.match(detail, /机房 PHX · AS714</);
     if (asn === '7140') assert.match(detail, /机房 PHX · AS7140</);
   }
+});
+
+test('请求详情解析 IPv6、网络组织、客户端与秒级时间，保留原始 UA', () => {
+  const { context: c, nodes } = ui();
+  c.model.app = { id: 1, name: 'demo' };
+  const ua = 'DemoCardH5/1 CFNetwork/3896.200.61 Darwin/27.2.0';
+  c.model.logs.rows = [{ id: 7, ip: '2407:d840:20:0:be24:11ff:fe6d:b2ea',
+    asn: '151338', ua, created_at: '2026-12-22T10:37:05.607' }];
+  c.openLogDetail(7);
+  const detail = nodes['modal-root'].innerHTML;
+  for (const html of [detail, c.viewLogs()]) {
+    for (const value of ['IPv6', 'POLONETWORK LIMITED', 'DemoCardH5', '10:37:05', ua]) assert(html.includes(value));
+  }
+  for (const value of ['>1<', 'CFNetwork 3896.200.61', 'Darwin 27.2.0']) assert(detail.includes(value));
+  assert.equal(c.logNetwork({ ip: '203.0.113.2' }).family, 'IPv4');
+  assert.equal(c.logNetwork({ ip: '::1' }).family, 'IPv6');
+  assert.equal(c.logNetwork({ ip: 'unknown' }).family, '');
+  assert.equal(c.logNetwork({ asn: '151338', as_organization: 'New Network' }).organization, 'New Network');
+  assert.equal(c.parseLogUA('Mozilla/5.0 Chrome/120.0 Edg/121.0').name, 'Edge');
+  assert.equal(c.parseLogUA('okhttp/4.1').framework, 'okhttp 4.1');
+  assert.equal(c.parseLogUA('').name, '');
+  c.model.logs.rows[0].as_organization = 'Org <one>';
+  assert(c.viewLogs().includes('Org &lt;one&gt;'));
 });

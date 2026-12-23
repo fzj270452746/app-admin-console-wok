@@ -1,5 +1,5 @@
 -- ═══════════════════════════════════════════════════════════════════════════
--- App 管理后台 · D1 Schema（v5 / SCHEMA_VERSION = '5'）
+-- App 管理后台 · D1 Schema（v8 / SCHEMA_VERSION = '8'）
 --
 -- 本文件与 src/db.js 的 SCHEMA_SQL 保持一致，仅用于「部署时一次性建表」，
 -- 让 setup.sh / npm run db:init 的结果可预期。
@@ -138,7 +138,8 @@ CREATE TABLE IF NOT EXISTS request_logs (
   city          TEXT DEFAULT '',                   -- cf.city
   colo          TEXT DEFAULT '',                   -- cf.colo（Cloudflare 机房三字码）
   asn           TEXT DEFAULT '',                   -- cf.asn
-  ua            TEXT DEFAULT '',                   -- User-Agent，截断到 300 字符
+  as_organization TEXT NOT NULL DEFAULT '',
+  ua            TEXT DEFAULT '',                   -- User-Agent，截断到 512 字符
   status_code   INTEGER DEFAULT 0,                 -- 本次响应 HTTP 状态
   blocked       INTEGER DEFAULT 0,                 -- 1 = 400/404/405 这类被拒
   ab_side       TEXT DEFAULT 'A',                  -- A | B

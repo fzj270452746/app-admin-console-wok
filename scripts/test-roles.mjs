@@ -12,14 +12,14 @@ const DB = {
       bind(...values) { args = values; return this; },
       first() { return stmt.get(...args) || null; },
       all() { return { results: stmt.all(...args) }; },
-      run() {
+      async run() {
         if (stmt.columns().length) return this.all();
         const { changes, lastInsertRowid } = stmt.run(...args);
         return { meta: { changes, last_row_id: lastInsertRowid } };
       },
     };
   },
-  batch(queries) { return queries.map(query => query.run()); },
+  batch(queries) { return Promise.all(queries.map(query => query.run())); },
 };
 const password = crypto.randomUUID();
 const env = { DB, ADMIN_HOST: 'admin.example.test', USER_HOST: 'user.example.test',
@@ -38,6 +38,14 @@ function client(host) {
 }
 
 try {
+  // 模拟已有 v7 日志表，首次请求执行非破坏性增量迁移。
+  db.exec(`CREATE TABLE settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
+    INSERT INTO settings VALUES('schema_version','7');
+    CREATE TABLE request_logs(id INTEGER PRIMARY KEY, app_id INTEGER, endpoint_id INTEGER,
+      endpoint_name TEXT, method TEXT, path TEXT, ip TEXT, country TEXT, region TEXT,
+      city TEXT, colo TEXT, asn TEXT, ua TEXT, status_code INTEGER, blocked INTEGER,
+      ab_side TEXT, created_at TEXT);
+    INSERT INTO request_logs(id,app_id,asn) VALUES(1,1,'714');`);
   const admin = client('admin'), dev = client('user'), user = client('user');
   const { user: root } = await admin('auth/login', 'POST', { username: 'appmanager', password });
   await admin('users/' + root.id, 'PATCH', { role: 'developer' }, 409);
@@ -62,6 +70,21 @@ try {
   await dev(path, 'DELETE', undefined, 403);
   await dev('endpoints/genkey', 'POST', {});
   const ep = (await dev(path + '/endpoints', 'POST', { name: 'config', encrypt_enabled: true, encrypt_type: 'aes' })).endpoint;
+  const req = new Request('https://assigned.example.test/config', {
+    headers: { 'cf-connecting-ip': '2001:db8::2', 'user-agent': 'DemoCardH5/1 CFNetwork/3896.200.61 Darwin/27.2.0' },
+  });
+  req.cf = { asn: 64512, asOrganization: 'Example Network' };
+  const writes = [];
+  const response = await worker.fetch(req, env, { waitUntil(task) { writes.push(task); } });
+  assert.equal(response.status, 200);
+  await Promise.all(writes);
+  const { logs } = await admin(path + '/logs');
+  assert.equal(logs.length, 2);
+  assert.equal(logs[0].as_organization, 'Example Network');
+  assert.equal(logs[0].ip, '2001:db8::2');
+  assert.equal(logs[1].asn, '714');
+  assert.equal(logs[1].as_organization, '');
+  console.log('旧日志迁移与新请求网络组织写入、读取测试通过');
   const e = 'endpoints/' + ep.id;
   assert(ep.encrypt_key);
   assert.equal((await dev(path)).endpoints[0].encrypt_key, ep.encrypt_key);

@@ -336,3 +336,11 @@ tbody tr:hover { background: #1a1f2a; }
 /* ── 系统设置：地区快捷勾选 ─────────────────── */
 #st-regions-chips { max-height: none; }
 .chk span { line-height: 1.2; }
+
+.log-ip { min-width: 180px; max-width: 290px; white-space: normal; overflow-wrap: anywhere; }
+.log-network { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+.log-org { color: var(--pri); font-weight: 600; overflow-wrap: anywhere; }
+.log-network .log-org { max-width: 180px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; }
+@media (max-width: 540px) {
+  .ld-row { grid-template-columns: 100px minmax(0, 1fr); }
+}
